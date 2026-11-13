@@ -1,27 +1,625 @@
-import { h, addStyle } from '/static/app.js';
+// The scheduler's widget: each rule as a sentence with its state, when it runs next and how its last run went,
+// the history of runs, and the notices rules show. Admins add and change rules in an editor, which saves them as
+// JSON in the source's rules setting; whoever may use the source's buttons can run a rule now, pause it or skip its
+// next run. The rule format is described at the top of UniDash's schedule.go.
+import * as ui from '/static/ui.js';
+import { api } from '/static/app.js';
 
-addStyle(`
+const { h } = ui;
+
+ui.addStyle(`
 w-scheduler { display: block; height: 100%; overflow: auto; }
-w-scheduler ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
-w-scheduler li { display: grid; gap: 0.1rem; }
-w-scheduler code { font-size: 0.82rem; overflow-wrap: anywhere; }
-w-scheduler small { opacity: 0.7; }
-w-scheduler .met { color: #ffd27a; }
-w-scheduler .bad { color: var(--bad, #ff8a7a); }
+w-scheduler .rules { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+w-scheduler .rule { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px 10px; align-items: start; }
+w-scheduler .rule .check { margin-top: 2px; }
+w-scheduler .rule .txt { display: grid; gap: 2px; min-width: 0; }
+w-scheduler .rule .txt b { font-weight: 600; overflow-wrap: anywhere; }
+w-scheduler .rule .txt small { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+w-scheduler .rule .txt small.bad { color: var(--bad); }
+w-scheduler .rule .side { display: flex; align-items: center; gap: 4px; }
+w-scheduler .rule.off .txt b { color: var(--muted); }
+dialog.modal.sched-editor { width: min(44rem, calc(100% - 2rem)); z-index: 1000; }
+.sched-scrim { position: fixed; inset: 0; z-index: 999; background: var(--scrim); }
+.sched-editor .times { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.sched-editor .times > span { display: inline-flex; align-items: center; gap: 2px; }
+.sched-editor .plan { display: grid; grid-template-columns: 3rem 1fr; gap: 8px; align-items: center; }
+.sched-editor .cond, .sched-editor .act { display: grid; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: var(--radius-sm, 8px); }
+.sched-editor .cond.group { border-style: dashed; }
+.sched-editor .cond .ui-spread > span, .sched-editor .act .ui-spread > span { font-size: 13px; color: var(--muted); }
+.sched-editor .cond .check, .sched-editor .act .check { display: inline-flex; }
+.sched-editor .ui-row > .ui-field { flex: 1 1 9rem; min-width: 0; }
+.sched-editor textarea { min-height: 18rem; }
 `);
 
-const ago = t => t && new Date(t).toLocaleString();
+// ---- small helpers
+
+const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+const DAY_NAMES = { mon: 'Mon', tue: 'Tue', wed: 'Wed', thu: 'Thu', fri: 'Fri', sat: 'Sat', sun: 'Sun' };
+const pad = n => String(n).padStart(2, '0');
+const isoDay = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const inDays = n => isoDay(new Date(Date.now() + n * 864e5));
+const hint = text => ui.text(text, { muted: true, size: 'sm' });
+const tone = t => !t || t === 'info' ? 'accent' : t; // a notice's tone as a UI tone
+const STATES = {
+  waiting: ['Waiting', 'neutral'], watching: ['Watching', 'neutral'], met: ['Condition met', 'warn'], running: ['Running', 'accent'],
+  paused: ['Paused', 'off'], disabled: ['Off', 'off'], done: ['Finished', 'off'], broken: ['Broken', 'bad'],
+};
+
+// when is a time said the short way: today 23:30, tomorrow 07:00, Fri 07:00, 3 Mar 07:00.
+function when(t) {
+  if (!t) return '';
+  const d = new Date(t), now = new Date();
+  const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const days = Math.round((new Date(d).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 864e5);
+  if (days === 0) return 'today ' + time;
+  if (days === 1) return 'tomorrow ' + time;
+  if (days === -1) return 'yesterday ' + time;
+  if (Math.abs(days) < 7) return d.toLocaleDateString([], { weekday: 'short' }) + ' ' + time;
+  return d.toLocaleDateString([], { day: 'numeric', month: 'short', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric' }) + ' ' + time;
+}
+
+// newId is an id no rule in the list has.
+function newId(list) {
+  let id;
+  do id = 'r' + Math.random().toString(36).slice(2, 8); while (list.some(r => r?.id === id));
+  return id;
+}
+
+// set puts a value on an object, or takes the key away when the value is empty.
+function set(o, key, v) {
+  if (v == null || v === '' || Array.isArray(v) && !v.length) delete o[key];
+  else o[key] = v;
+}
+
+const me = api('/me').catch(() => ({}));
+
+// ---- the widget
 
 export default class extends HTMLElement {
-  push(d) {
-    const rules = Array.isArray(d?.rules) ? d.rules : [];
-    this.replaceChildren(rules.length ? h('ul', {}, rules.map(r => h('li', {},
-      h('code', {}, r.rule),
-      h('small', { class: r.state === 'met' ? 'met' : '' }, [
-        r.state === 'met' ? 'Condition met' : r.state === 'watching' ? 'Watching' : r.next ? 'Next: ' + ago(r.next) : '',
-        r.value !== undefined && `value ${typeof r.value === 'object' ? JSON.stringify(r.value) : r.value}`,
-      ].filter(Boolean).join(' · ')),
-      r.problem && h('small', { class: 'bad' }, r.problem),
-      r.last && h('small', { class: r.result?.startsWith('failed') ? 'bad' : '' }, `${ago(r.last)}: ${r.result}`)))) : h('p', {}, 'No rules.'));
+  connectedCallback() {
+    if (this.tabs) return;
+    this.notice = h('div');
+    this.rulesBox = ui.col();
+    this.historyBox = ui.list([], { empty: 'Nothing has run yet' });
+    this.noticesBox = ui.list([], { empty: 'No notices' });
+    this.tabs = ui.tabs([
+      { label: 'Rules', content: this.rulesBox },
+      { label: 'History', content: this.historyBox },
+      { label: 'Notices', content: this.noticesBox },
+    ], { label: 'Scheduler' });
+    this.replaceChildren(ui.col(this.notice, this.tabs));
+    me.then(m => {
+      this.admin = !!m.admin;
+      this.draw();
+    });
+    this.draw();
   }
+
+  push(d) {
+    this.data = d && typeof d === 'object' ? d : {};
+    if (!this.tabs) this.connectedCallback();
+    this.draw();
+  }
+
+  draw() {
+    const d = this.data || {};
+    const rules = Array.isArray(d.rules) ? d.rules : [];
+    this.rulesBox.replaceChildren(...[
+      d.problem && ui.alert(d.problem, { tone: 'bad', title: 'The rules have a problem' }),
+      this.admin && ui.row(ui.button('Add a rule', () => this.edit(), { icon: 'plus', small: true, kind: 'soft' })),
+      this.data && (rules.length ? h('ul', { class: 'rules' }, rules.map(r => this.row(r))) : ui.empty(this.admin ? 'No rules yet. Add one.' : 'No rules yet.')),
+    ].filter(Boolean));
+    this.historyBox.set((d.history || []).map(x => ({
+      label: x.name || x.rule, tone: x.ok ? 'good' : x.steps?.length ? 'bad' : 'off', value: when(x.t),
+      sub: [x.why, ...(x.steps || []).map(s => `${s.ok ? '✓' : '✗'} ${s.step}${s.result ? ': ' + s.result : ''}`)].join(' · '),
+    })));
+    const notices = d.notices || [];
+    this.noticesBox.set(notices.map(n => ({ label: n.text, sub: n.name, value: when(n.t), tone: tone(n.tone) })));
+    // The newest notice of the last 12 hours stays on top until it's closed.
+    const n = notices[0];
+    const fresh = n && Date.now() - new Date(n.t) < 12 * 3600e3 && n.t !== this.closed;
+    this.notice.replaceChildren(...(fresh ? [ui.alert(n.text, { tone: tone(n.tone), title: n.name, onclose: () => (this.closed = n.t) })] : []));
+  }
+
+  // row is one rule: its switch, sentence, times, last result and a menu.
+  row(r) {
+    const [state, tone] = STATES[r.state] || [r.state, 'neutral'];
+    const on = ui.toggle(h('span', { class: 'ui-sr' }, 'Enabled'), r.enabled, v => this.change(list => {
+      const x = list.find(x => x.id === r.id);
+      if (!x) throw new Error("This rule isn't in the saved rules any more");
+      x.enabled = v;
+    }), { disabled: !this.admin || !r.def && r.state === 'broken' });
+    ui.tooltip(on, r.enabled ? 'On' : 'Off');
+    const times = [r.next && 'Next ' + when(r.next), r.skip && 'skipping ' + when(r.skip), r.last && 'Last ' + when(r.last)].filter(Boolean).join(' · ');
+    const items = this.menuItems(r);
+    return h('li', { class: 'rule' + (r.enabled ? '' : ' off') }, on,
+      h('div', { class: 'txt' },
+        h('b', {}, r.name || r.sentence),
+        r.name && r.sentence !== r.name && h('small', {}, r.sentence),
+        times && h('small', {}, times),
+        r.result && r.state !== 'running' && h('small', { class: r.ok ? null : 'bad' }, r.result),
+        r.problem && h('small', { class: 'bad' }, r.problem)),
+      h('div', { class: 'side' }, ui.badge(state, tone), items.length ? ui.menu('', items, { small: true, title: 'Rule actions' }) : null));
+  }
+
+  menuItems(r) {
+    const can = name => this.canControl && r.state !== 'broken' && this.manifest?.actions?.some(a => a.name === name);
+    const run = [
+      can('run') && { label: 'Run now', icon: 'play', onclick: () => this.control('run', r) },
+      r.paused ? can('resume') && { label: 'Resume', icon: 'play', onclick: () => this.control('resume', r) }
+        : can('pause') && { label: 'Pause', icon: 'pause', onclick: () => this.control('pause', r) },
+      can('skip') && (r.kind === 'data' ? { label: 'Skip the next time it fires', onclick: () => this.control('skip', r) }
+        : { label: 'Skip the next run', disabled: !r.next || !!r.skip, onclick: () => this.control('skip', r) }),
+      r.skip && can('resume') && { label: 'Undo the skip', onclick: () => this.control('resume', r) },
+    ].filter(Boolean);
+    const admin = this.admin ? [
+      { label: 'Edit', icon: 'pencil', onclick: () => this.edit(r.id) },
+      { label: 'Duplicate', icon: 'copy', onclick: () => this.change(list => {
+        const i = list.findIndex(x => x.id === r.id);
+        if (i < 0) throw new Error("This rule isn't in the saved rules any more");
+        const copy = structuredClone(list[i]);
+        Object.assign(copy, { id: newId(list), name: (copy.name || r.sentence).slice(0, 90) + ' (copy)', enabled: false });
+        list.splice(i + 1, 0, copy);
+      }, 'Duplicated, switched off') },
+      { label: 'Delete', icon: 'trash', danger: true, onclick: () => confirm(`Delete “${r.name || r.sentence}”?`) && this.change(list => {
+        const i = list.findIndex(x => x.id === r.id);
+        if (i < 0) throw new Error("This rule isn't in the saved rules any more");
+        list.splice(i, 1);
+      }, 'Deleted') },
+    ] : [];
+    return run.length && admin.length ? [...run, '-', ...admin] : [...run, ...admin];
+  }
+
+  // control runs one of the module's actions for a rule; the running engine answers.
+  async control(cmd, r) {
+    try {
+      const out = await api(`/feeds/${this.feed}/actions/${cmd}`, { method: 'POST', body: { args: { rule: r.id } } });
+      ui.toast(String(out).trim() || 'Done', { tone: 'good' });
+    } catch (e) {
+      ui.toast(e.message.replace(/^exit status \d+: /, ''), { tone: 'bad' });
+    }
+  }
+
+  // load reads the saved rules from the source's settings, as a list to change and save back.
+  async load() {
+    const name = this.feed.split('/')[1];
+    const inst = (await api('/instances')).find(i => i.name === name);
+    if (!inst) throw new Error(`There's no source ${name} any more`);
+    const text = (inst.settings.rules || '').trim();
+    let list = [], lost = [];
+    if (text.startsWith('[')) {
+      try {
+        list = JSON.parse(text);
+      } catch {
+        throw new Error("The saved rules aren't valid JSON: fix them in the source's settings first");
+      }
+      if (!Array.isArray(list)) throw new Error("The saved rules aren't a list: fix them in the source's settings first");
+      list.forEach((r, i) => r && typeof r === 'object' && (r.id ||= 'r' + (i + 1))); // the ids the engine gave them
+    } else if (text) {
+      // The old format, one rule per line: the engine read each line into JSON, and saving keeps them as JSON.
+      const rules = this.data?.rules || [];
+      list = rules.filter(r => r.def).map(r => structuredClone(r.def));
+      lost = rules.filter(r => !r.def).map(r => r.sentence);
+    }
+    return { name, inst, list, lost };
+  }
+
+  async save({ name, inst }, list) {
+    const rules = list.length ? '[\n' + list.map(r => '  ' + JSON.stringify(r)).join(',\n') + '\n]' : '[]';
+    await api('/instances/' + encodeURIComponent(name), { method: 'PUT', body: { module: inst.module, settings: { ...inst.settings, rules }, runAs: inst.runAs } });
+  }
+
+  // change loads the saved rules, lets fn change the list and saves it back.
+  async change(fn, done = 'Saved') {
+    try {
+      const saved = await this.load();
+      if (saved.lost.length && !confirm(`Saving turns the rules into JSON, and these lines, which don't read, are left out:\n\n${saved.lost.join('\n')}`)) return this.draw();
+      fn(saved.list);
+      await this.save(saved, saved.list);
+      ui.toast(done, { tone: 'good' });
+    } catch (e) {
+      ui.toast(e.message, { tone: 'bad' });
+      this.draw(); // puts a switch back
+    }
+  }
+
+  // edit opens the editor on a rule, or on a new one without an id.
+  async edit(id) {
+    let saved, feeds;
+    try {
+      [saved, feeds] = await Promise.all([this.load(), api('/feeds').catch(() => [])]);
+    } catch (e) {
+      return ui.toast(e.message, { tone: 'bad' });
+    }
+    const i = id ? saved.list.findIndex(r => r?.id === id) : -1;
+    if (id && i < 0) return ui.toast("This rule isn't in the saved rules: fix it in the source's settings", { tone: 'bad' });
+    const rule = i >= 0 ? structuredClone(saved.list[i]) : {
+      id: newId(saved.list), name: '', enabled: true,
+      when: { every: { n: 1, unit: 'day', at: ['08:00'], from: inDays(0) } }, do: [],
+    };
+    const broken = i >= 0 && this.data?.rules?.find(r => r.id === id)?.state === 'broken';
+    editor(rule, { feeds: feeds.filter(f => !f.id.startsWith('*/')), self: this.feed, json: broken, title: i >= 0 ? 'Edit rule' : 'New rule' }, async out => {
+      if (saved.lost.length && !confirm(`Saving turns the rules into JSON, and these lines, which don't read, are left out:\n\n${saved.lost.join('\n')}`)) return false;
+      if (i >= 0) saved.list[i] = out;
+      else saved.list.push(out);
+      await this.save(saved, saved.list);
+      ui.toast('Saved. The scheduler starts again with the new rules.', { tone: 'good' });
+    });
+  }
+}
+
+// ---- the editor
+
+const UNITS = [['minute', 'minutes'], ['hour', 'hours'], ['day', 'days'], ['week', 'weeks'], ['month', 'months'], ['year', 'years']];
+const MODES = [['once', 'One-off'], ['every', 'Repeat'], ['week', 'Weekly plan'], ['data', 'When data changes']];
+const COMPARE = [['above', 'is above'], ['atLeast', 'is at least'], ['below', 'is below'], ['atMost', 'is at most'], ['between', 'is between'],
+  ['is', 'is'], ['isNot', 'is not'], ['changed', 'changed']];
+const CONDS = [['value', 'A value'], ['stale', 'No data for a while'], ['time', 'A time of day'], ['days', 'Days of the week'], ['dates', 'Dates'], ['group', 'A group']];
+const modeOf = w => MODES.find(([m]) => w && m in w)?.[0];
+const condKind = c => c.all || c.any ? 'group' : CONDS.find(([k]) => k in c)?.[0];
+const duration = (value, cb, placeholder = 'like 30s, 15m, 2h or 1d') => ui.input(value || '', v => cb(v.trim()), { placeholder, live: true });
+
+// editor edits a copy of a rule in a dialog. save gets the finished rule; it returns false to stay open.
+function editor(r, { feeds, self, json, title }, save) {
+  const before = {}; // each mode's trigger as it was, to come back to
+  const fields = {}; // feed → the fields of its latest message, once loaded
+  const body = h('div', { class: 'ui-col' });
+  let d, asJSON = json, text;
+
+  const draw = () => {
+    if (asJSON) {
+      text = ui.textarea(JSON.stringify(r, null, 2), null, { mono: true, rows: 18, label: 'The rule as JSON' });
+      return body.replaceChildren(hint('The rule as JSON, as the scheduler reads it.'), text,
+        ui.button('Back to the form', () => readJSON() && ((asJSON = false), draw()), { kind: 'ghost', small: true }));
+    }
+    const mode = modeOf(r.when);
+    body.replaceChildren(...[
+      ui.row(ui.field('Name', ui.input(r.name || '', v => set(r, 'name', v.trim()), { placeholder: 'Optional, like Desk off at night', live: true })),
+        ui.toggle('On', r.enabled !== false, v => (r.enabled = v))),
+      h('h3', {}, 'When'),
+      ui.segmented(MODES, mode, m => {
+        before[mode] = r.when;
+        r.when = before[m] || {
+          once: { once: inDays(1) + 'T08:00' },
+          every: { every: { n: 1, unit: 'day', at: ['08:00'], from: inDays(0) } },
+          week: { week: { mon: ['07:00'] } },
+          data: { data: '' },
+        }[m];
+        if (m === 'data') delete r.catchUp;
+        draw();
+      }, { label: 'Kind of rule' }),
+      h('section', {}, mode === 'once' ? onceForm(r.when, draw) : mode === 'every' ? everyForm(r.when.every, draw)
+        : mode === 'week' ? weekForm(r.when.week) : mode === 'data' ? dataForm(r.when, feeds, draw) : hint("This trigger isn't one the form knows: edit it as JSON.")),
+      h('h3', {}, mode === 'data' ? 'If (checked on each message)' : 'If (optional)'),
+      condForm(r, { feeds, fields, redraw: draw }),
+      h('h3', {}, 'Do'),
+      doForm(r.do ||= [], feeds.filter(f => f.id.startsWith('server/') && f.id !== self && f.manifest?.actions?.length), draw),
+      h('h3', {}, 'Limits'),
+      ui.row(
+        ui.field('At most once every', duration(r.cooldown, v => set(r, 'cooldown', v), 'like 1h; empty: no limit')),
+        mode !== 'data' && ui.field('Make up a missed run within', duration(r.catchUp, v => set(r, 'catchUp', v), "like 1h; empty: don't"))),
+      mode !== 'data' && hint("Making up a run: when the scheduler wasn't running at the time, it runs once when it starts again, if that's within the time given."),
+      ui.button('Edit as JSON', () => ((asJSON = true), draw()), { kind: 'ghost', small: true }),
+    ].filter(Boolean));
+  };
+
+  // readJSON takes the JSON box's rule, or says what's wrong with it.
+  const readJSON = () => {
+    try {
+      const x = JSON.parse(text.value);
+      if (!x || typeof x !== 'object' || Array.isArray(x)) throw new Error('a rule is one { … } object');
+      for (const k of Object.keys(r)) delete r[k];
+      Object.assign(r, x);
+      return true;
+    } catch (e) {
+      ui.toast('The JSON doesn\'t read: ' + e.message, { tone: 'bad' });
+      return false;
+    }
+  };
+
+  const done = async () => {
+    if (asJSON && !readJSON()) return;
+    const problem = asJSON ? '' : check(r);
+    if (problem) return ui.toast(problem, { tone: 'bad' });
+    try {
+      if (await save(tidy(r)) !== false) d.close();
+    } catch (e) {
+      ui.toast(e.message, { tone: 'bad' });
+    }
+  };
+  draw();
+  // Not showModal: ui.js puts its pickers and menus in the page's body, which a modal dialog makes inert. A scrim
+  // keeps the page behind out of reach instead.
+  const scrim = h('div', { class: 'sched-scrim' });
+  d = h('dialog', {
+    class: 'modal sched-editor', 'aria-label': title, onclose: () => (ui.leave(d), scrim.remove()),
+    onkeydown: e => e.key === 'Escape' && !document.querySelector('.ui-pop:popover-open') && d.close(),
+  }, h('h2', {}, title), body, h('div', { class: 'buttons' }, ui.button('Cancel', () => d.close()), ui.button('Save', done, { kind: 'primary' })));
+  document.body.append(scrim, d);
+  d.show();
+}
+
+// times edits a list of times of day in place.
+function times(list) {
+  const box = h('div', { class: 'times' });
+  const draw = () => box.replaceChildren(
+    ...list.map((t, i) => h('span', {}, ui.timePicker(t, v => (list[i] = v), { step: 5 }),
+      ui.button('', () => (list.splice(i, 1), draw()), { icon: 'x', title: 'Remove this time', small: true, kind: 'ghost' }))),
+    ui.button('Add a time', () => (list.push(list.at(-1) || '08:00'), draw()), { icon: 'plus', small: true, kind: 'ghost' }));
+  draw();
+  return box;
+}
+
+function onceForm(w, redraw) {
+  const o = w.once, one = typeof o === 'string';
+  const pick = ui.segmented([['one', 'A date and time'], ['period', 'Each day of a period']], one ? 'one' : 'period', v => {
+    w.once = v === 'one' ? inDays(1) + 'T08:00' : { from: inDays(1), to: inDays(7), at: ['08:00'] };
+    redraw();
+  }, { label: 'One-off' });
+  if (one) {
+    const [day, time = '08:00'] = o.split('T');
+    return [pick, ui.row(
+      ui.field('Date', ui.datePicker(day, v => v && (w.once = v + 'T' + w.once.split('T')[1]))),
+      ui.field('Time', ui.timePicker(time, v => (w.once = w.once.split('T')[0] + 'T' + v), { step: 5 })))];
+  }
+  return [pick,
+    ui.field('Period', ui.datePicker({ from: o.from, to: o.to }, v => v?.from && v?.to && Object.assign(o, { from: v.from, to: v.to }), { range: true })),
+    ui.field('At these times each day', times(o.at ||= ['08:00'])),
+    hint('After the last day it never runs again.')];
+}
+
+function everyForm(e, redraw) {
+  const short = e.unit === 'minute' || e.unit === 'hour';
+  const end = e.until ? 'until' : e.for ? 'for' : e.count ? 'count' : 'never';
+  const day = (e.from || '').slice(0, 10);
+  const minutes = list => h('div', { class: 'times' }, ...list.map((m, i) => h('span', {},
+    ui.select(Array.from({ length: 60 }, (_, n) => [':' + pad(n), ':' + pad(n)]), m, v => (list[i] = v), { label: 'Minutes past the hour' }),
+    list.length > 1 && ui.button('', () => (list.splice(i, 1), redraw()), { icon: 'x', title: 'Remove', small: true, kind: 'ghost' }))),
+  ui.button('Add', () => (list.push(':30'), redraw()), { icon: 'plus', small: true, kind: 'ghost' }));
+  return [
+    ui.row(
+      ui.field('Every', ui.stepper(e.n || 1, v => (e.n = v), { min: 1, max: e.unit === 'year' ? 100 : 1000 })),
+      ui.field('Unit', ui.select(UNITS, e.unit, v => {
+        e.unit = v;
+        if (v === 'minute') delete e.at;
+        else if (v === 'hour') e.at = e.at?.filter(a => a.startsWith(':')).length ? e.at.filter(a => a.startsWith(':')) : [':00'];
+        else e.at = e.at?.filter(a => !a.startsWith(':')).length ? e.at.filter(a => !a.startsWith(':')) : ['08:00'];
+        if (v !== 'month') delete e.monthDays;
+        if (v === 'year') e.from ||= inDays(0);
+        redraw();
+      }, { label: 'Unit' }))),
+    e.unit === 'hour' && ui.field('At minutes past the hour', minutes(e.at ||= [':00'])),
+    !short && ui.field('At', times(e.at ||= ['08:00'])),
+    e.unit === 'month' && ui.field('On days of the month', ui.monthDays(e.monthDays || [], v => set(e, 'monthDays', v)), 'None: the day of the month it starts on.'),
+    e.unit !== 'year' && ui.field(e.unit === 'week' ? 'On' : 'Only on', ui.weekdays(e.days || [], v => set(e, 'days', v)),
+      e.unit === 'week' ? 'None: the weekday it starts on.' : 'None: every day.'),
+    ui.field(e.unit === 'year' ? 'On this date, from this year' : 'Starting', ui.datePicker(day, v => v && (e.from = v + (e.from || '').slice(10))),
+      e.unit === 'year' ? null : 'What every counts from: every 2 weeks is that week, then every other one.'),
+    ui.row(
+      ui.field('Ends', ui.select([['never', 'Never'], ['until', 'On a date'], ['for', 'After a while'], ['count', 'After a number of runs']], end, v => {
+        delete e.until;
+        delete e.for;
+        delete e.count;
+        if (v === 'until') e.until = inDays(30);
+        if (v === 'for') e.for = { n: 1, unit: 'year' };
+        if (v === 'count') e.count = 10;
+        if (v === 'for' || v === 'count') e.from ||= inDays(0);
+        redraw();
+      }, { label: 'Ends' })),
+      end === 'until' && ui.field('Last day', ui.datePicker(e.until.slice(0, 10), v => v && (e.until = v))),
+      end === 'for' && ui.field('For', ui.stepper(e.for.n, v => (e.for.n = v), { min: 1, max: 1000 })),
+      end === 'for' && ui.field('Unit', ui.select(UNITS, e.for.unit, v => (e.for.unit = v), { label: 'For how long' })),
+      end === 'count' && ui.field('Runs', ui.stepper(e.count, v => (e.count = v), { min: 1, max: 10000 }))),
+  ].filter(Boolean);
+}
+
+function weekForm(w) {
+  return [hint('Each day has its own times; a day without times has no run.'),
+    ...DAYS.map(day => h('div', { class: 'plan' }, h('b', {}, DAY_NAMES[day]), times(w[day] ||= [])))];
+}
+
+function feedSelect(feeds, value, cb) {
+  const opts = feeds.map(f => [f.id, `${f.label} (${f.id})`]);
+  if (value && !opts.some(([id]) => id === value)) opts.unshift([value, value]);
+  return ui.select(opts, value, cb, { placeholder: 'Pick a feed', label: 'Feed' });
+}
+
+function dataForm(w, feeds, redraw) {
+  const hold = !w.for ? 'no' : typeof w.for === 'string' ? 'time' : 'readings';
+  return [
+    ui.field('Feed', feedSelect(feeds, w.data, v => (w.data = v))),
+    ui.field('Fires', ui.segmented([['no', 'Right away'], ['time', 'Once it held for a while'], ['readings', 'Once it held for some readings']], hold, v => {
+      set(w, 'for', v === 'time' ? '5m' : v === 'readings' ? { readings: 3 } : null);
+      redraw();
+    }, { label: 'Fires' })),
+    ui.row(
+      hold === 'time' && ui.field('Held for', duration(w.for, v => (w.for = v || '5m'))),
+      hold === 'readings' && ui.field('Readings in a row', ui.stepper(w.for.readings, v => (w.for.readings = v), { min: 1, max: 1000 })),
+      ui.field('Again while it lasts, every', duration(w.again, v => set(w, 'again', v), "like 15m; empty: once until it's over"))),
+    hint('It runs when the condition below becomes true, then again only after it was false in between, unless it repeats. Without a condition it runs on every message.'),
+  ].filter(Boolean);
+}
+
+// condForm edits the rule's condition: a group (all or any) of rows, which can be groups themselves.
+function condForm(r, ctx) {
+  if (!r.if) return ui.button('Add a condition', () => ((r.if = { all: [] }), ctx.redraw()), { icon: 'plus', small: true, kind: 'ghost' });
+  if (!r.if.all && !r.if.any) r.if = { all: [r.if] }; // one condition: shown inside a group
+  return condGroup(r.if, ctx, 0, () => {
+    delete r.if;
+    ctx.redraw();
+  });
+}
+
+function condGroup(g, ctx, depth, remove, not) {
+  const key = g.any ? 'any' : 'all', list = g[key];
+  const add = kind => () => {
+    list.push({ value: { value: '', above: 0 }, stale: { stale: '', for: '5m' }, time: { time: { from: '22:00', to: '06:00' } },
+      days: { days: ['sat', 'sun'] }, dates: { dates: { from: inDays(0), to: inDays(7) } }, group: { any: [] } }[kind]);
+    ctx.redraw();
+  };
+  return h('div', { class: 'cond group' },
+    ui.spread(ui.segmented([['all', 'All of these'], ['any', 'Any of these']], key, v => {
+      g[v] = g[key];
+      delete g[key];
+      ctx.redraw();
+    }, { label: 'Group' }), ui.row({ gap: 4 }, not, ui.button('', remove, { icon: 'trash', title: depth ? 'Remove this group' : 'Remove the condition', small: true, kind: 'ghost' }))),
+    ...list.map((item, i) => condRow(list, i, ctx, depth)),
+    ui.menu('Add', CONDS.filter(([k]) => k !== 'group' || depth < 3).map(([k, label]) => ({ label, onclick: add(k) })), { icon: 'plus', small: true, kind: 'ghost' }));
+}
+
+// condRow is one condition of a group; Not turns it around.
+function condRow(list, i, ctx, depth) {
+  const neg = !!list[i].not, c = neg ? list[i].not : list[i], kind = condKind(c);
+  const remove = () => (list.splice(i, 1), ctx.redraw());
+  const not = ui.checkbox('Not', neg, v => ((list[i] = v ? { not: c } : c), ctx.redraw()));
+  if (kind === 'group') return condGroup(c, ctx, depth + 1, remove, not);
+  const head = ui.spread(h('span', {}, CONDS.find(([k]) => k === kind)?.[1] || 'Written by hand'),
+    ui.row({ gap: 4 }, not, ui.button('', remove, { icon: 'trash', title: 'Remove', small: true, kind: 'ghost' })));
+  let parts;
+  if (kind === 'value') parts = valueRow(c, ctx);
+  else if (kind === 'stale') {
+    parts = ui.row(ui.field('Feed', feedSelect(ctx.feeds, c.stale, v => (c.stale = v))), ui.field('Has sent nothing for', duration(c.for, v => (c.for = v || '5m'))));
+  } else if (kind === 'time') {
+    parts = [ui.row(ui.field('From', ui.timePicker(c.time.from, v => (c.time.from = v), { step: 5 })),
+      ui.field('To', ui.timePicker(c.time.to, v => (c.time.to = v), { step: 5 }))), hint('It may go past midnight, like 22:00 to 06:00.')];
+  } else if (kind === 'days') parts = ui.weekdays(c.days, v => (c.days = v));
+  else if (kind === 'dates') {
+    parts = ui.datePicker({ from: c.dates.from, to: c.dates.to }, v => v?.from && v?.to && (c.dates = { from: v.from, to: v.to }), { range: true });
+  } else parts = h('code', {}, JSON.stringify(c));
+  return h('div', { class: 'cond' }, head, parts);
+}
+
+// valueRow compares a field of a feed's latest message, offering the fields that message has.
+function valueRow(c, ctx) {
+  const at = (c.value || '').indexOf(' ');
+  const feed = at < 0 ? c.value || '' : c.value.slice(0, at), path = at < 0 ? '' : c.value.slice(at + 1);
+  const put = (f, p) => (c.value = (f + ' ' + p).trim());
+  const known = ctx.fields[feed];
+  if (feed && !known) {
+    ctx.fields[feed] = { paths: [], sample: {} }; // asked once
+    api('/feeds/' + feed).then(x => {
+      const msg = x.data?.at(-1);
+      const out = ctx.fields[feed];
+      (function walk(v, pre, depth) {
+        if (v && typeof v === 'object' && depth < 4) {
+          for (const [k, x] of Object.entries(v).slice(0, 60)) walk(x, pre ? pre + '.' + k : k, depth + 1);
+        } else if (pre) {
+          out.paths.push(pre);
+          out.sample[pre] = v;
+        }
+      })(msg, '', 0);
+      if (out.paths.length) ctx.redraw();
+    }).catch(() => {});
+  }
+  const cmp = COMPARE.find(([k]) => k in c)?.[0] || 'above';
+  const now = known?.sample[path];
+  const num = (v, cb) => ui.input(v ?? '', cb, { type: 'number', placeholder: 'number', live: true });
+  // is and isNot take text, true or false, or a number
+  const typed = s => s === 'true' ? true : s === 'false' ? false : s.trim() !== '' && !isNaN(+s) ? +s : s;
+  return [
+    ui.row(
+      ui.field('Feed', feedSelect(ctx.feeds, feed, v => (put(v, path), ctx.redraw()))),
+      ui.field('Field', ui.input(path, v => put(feed, v.trim()), { placeholder: 'like temps.cpu', suggestions: known?.paths, live: true }),
+        now !== undefined ? `Now: ${typeof now === 'object' ? JSON.stringify(now) : now}` : null)),
+    ui.row(
+      ui.field('Compare', ui.select(COMPARE, cmp, v => {
+        const old = c[cmp]; // a number carries over to the next comparison
+        for (const [k] of COMPARE) delete c[k];
+        c[v] = v === 'between' ? [0, 100] : v === 'changed' ? true : v === 'is' || v === 'isNot' ? old ?? '' : typeof old === 'number' ? old : 0;
+        ctx.redraw();
+      }, { label: 'Compare' })),
+      cmp === 'between' && ui.field('From', num(c.between[0], v => (c.between[0] = v ?? 0))),
+      cmp === 'between' && ui.field('To', num(c.between[1], v => (c.between[1] = v ?? 0))),
+      ['above', 'atLeast', 'below', 'atMost'].includes(cmp) && ui.field('Value', num(c[cmp], v => (c[cmp] = v ?? 0))),
+      (cmp === 'is' || cmp === 'isNot') && ui.field('Value', ui.input(String(c[cmp] ?? ''), v => (c[cmp] = typed(v)), { placeholder: 'text, a number, true or false', live: true }))),
+  ];
+}
+
+// doForm edits the actions, which run in order.
+function doForm(list, sources, redraw) {
+  const add = step => () => (list.push(step), redraw());
+  return ui.col(
+    ...list.map((s, i) => actionRow(list, i, sources, redraw)),
+    !list.length && hint('Nothing yet: add what the rule does.'),
+    ui.menu('Add an action', [
+      { label: 'Press a button', icon: 'power', onclick: add({ press: '', button: '' }) },
+      { label: 'Wait', icon: 'clock', onclick: add({ wait: '30s' }) },
+      { label: 'Show a notice', icon: 'bell', onclick: add({ notify: '', tone: 'info' }) },
+    ], { icon: 'plus', small: true, kind: 'ghost' }));
+}
+
+function actionRow(list, i, sources, redraw) {
+  const s = list[i];
+  const move = by => () => (list.splice(i + by, 0, list.splice(i, 1)[0]), redraw());
+  const tools = ui.row({ gap: 2 },
+    i > 0 && ui.button('', move(-1), { icon: 'arrow-up', title: 'Earlier', small: true, kind: 'ghost' }),
+    i < list.length - 1 && ui.button('', move(1), { icon: 'arrow-down', title: 'Later', small: true, kind: 'ghost' }),
+    ui.button('', () => (list.splice(i, 1), redraw()), { icon: 'trash', title: 'Remove', small: true, kind: 'ghost' }));
+  let label, parts;
+  if ('press' in s) {
+    label = 'Press a button';
+    const src = sources.find(f => f.id === s.press);
+    const opts = sources.map(f => [f.id, `${f.label} (${f.id})`]);
+    if (s.press && !src) opts.unshift([s.press, s.press]);
+    const buttons = (src?.manifest.actions || []).map(a => [a.name, a.label || a.name]);
+    if (s.button && !buttons.some(([n]) => n === s.button)) buttons.unshift([s.button, s.button]);
+    parts = [
+      ui.row(
+        ui.field('Source', ui.select(opts, s.press, v => ((s.press = v), (s.button = ''), redraw()), { placeholder: 'Pick a server source', label: 'Source' })),
+        ui.field('Button', ui.select(buttons, s.button, v => (s.button = v), { placeholder: s.press ? 'Pick a button' : 'Pick a source first', label: 'Button' }))),
+      ui.row(
+        ui.field('Send with it', ui.input(Object.entries(s.args || {}).map(([k, v]) => `${k}=${v}`).join(' '), v => {
+          const args = Object.fromEntries(v.split(/\s+/).filter(Boolean).map(kv => [kv.split('=')[0], kv.split('=').slice(1).join('=')]));
+          set(s, 'args', Object.keys(args).length ? args : null);
+        }, { placeholder: 'optional, like mode=soft', live: true })),
+        ui.field('Try again if it fails', ui.stepper(s.retry || 0, v => set(s, 'retry', v || null), { min: 0, max: 5, unit: ' times' }))),
+    ];
+  } else if ('wait' in s) {
+    label = 'Wait';
+    parts = ui.field('For', duration(s.wait, v => (s.wait = v)));
+  } else {
+    label = 'Show a notice';
+    parts = ui.row(ui.field('Text', ui.input(s.notify, v => (s.notify = v), { placeholder: 'like Desk shut down', live: true })),
+      ui.field('Tone', ui.segmented([['info', 'Info'], ['good', 'Good'], ['warn', 'Warning'], ['bad', 'Bad']], s.tone || 'info', v => (s.tone = v), { label: 'Tone' })));
+  }
+  return h('div', { class: 'act' }, ui.spread(h('span', {}, `${i + 1}. ${label}`), tools), parts);
+}
+
+// check says what's missing before saving; the scheduler checks the rest and shows it on the rule.
+function check(r) {
+  const w = r.when || {}, mode = modeOf(w);
+  if (mode === 'once' && typeof w.once === 'string' && !/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(w.once)) return 'Pick a date and a time';
+  if (mode === 'once' && typeof w.once === 'object' && !w.once.at?.length) return 'Add a time for each day of the period';
+  if (mode === 'every' && !['minute', 'hour'].includes(w.every.unit) && !w.every.at?.length) return 'Add a time of day';
+  if (mode === 'week' && !Object.values(w.week).some(t => t.length)) return 'Add a time on at least one day';
+  if (mode === 'data' && !w.data) return 'Pick the feed to watch';
+  const conds = c => !c ? [] : [c, ...(c.all || c.any || []).flatMap(conds), ...conds(c.not)];
+  for (const c of conds(r.if)) {
+    if ('value' in c && (!c.value.includes(' ') || !c.value.split(' ')[1])) return 'Pick a feed and a field for each value';
+    if ('stale' in c && !c.stale) return 'Pick a feed for each "no data" condition';
+  }
+  if (!r.do?.length) return 'Add an action';
+  for (const s of r.do) {
+    if ('press' in s && (!s.press || !s.button)) return 'Pick a source and a button to press';
+    if ('wait' in s && !s.wait) return 'Say how long to wait';
+    if ('notify' in s && !s.notify.trim()) return 'Write the notice';
+  }
+  return '';
+}
+
+// tidy leaves out what's empty: groups without conditions, days without times, a condition of one.
+function tidy(r) {
+  const clean = c => {
+    if (c.not) return (c.not = clean(c.not)) ? c : null;
+    const key = c.all ? 'all' : c.any ? 'any' : null;
+    if (!key) return c;
+    c[key] = c[key].map(clean).filter(Boolean);
+    return c[key].length ? c : null;
+  };
+  if (r.if) r.if = clean(r.if);
+  if (r.if?.all?.length === 1) r.if = r.if.all[0];
+  if (!r.if) delete r.if;
+  if (r.when?.week) for (const d of Object.keys(r.when.week)) if (!r.when.week[d].length) delete r.when.week[d];
+  r.enabled = r.enabled !== false;
+  return r;
 }

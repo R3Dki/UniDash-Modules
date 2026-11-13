@@ -1,3 +1,4 @@
 #!/bin/sh
-# The rules engine is built into the unidash binary; see "unidash schedule".
-exec "$UNIDASH_BIN" schedule
+# The rules engine is built into the unidash binary; see "unidash schedule". With an argument, it's one of the
+# widget's actions (run, pause, resume or skip) for the rule in $ARG_RULE, passed on to the running engine.
+exec "$UNIDASH_BIN" schedule "$@"

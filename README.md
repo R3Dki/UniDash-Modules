@@ -8,7 +8,7 @@ Modules for [UniDash](http://192.168.1.51:3000/tony/UniDash). Each folder in `mo
 modules/
   logs/        the systemd journal
   power/       Wake-on-LAN, shut down and restart
-  scheduler/   presses buttons on a timer or when a value crosses a limit
+  scheduler/   rules that press buttons: once, on a schedule, on a weekly plan or when data changes
   system/      CPU, memory, disk, load, uptime and temperatures
   weather/     current weather and a 5-day forecast
 ```
@@ -51,21 +51,26 @@ UniDash's tests also check these modules when this repository is checked out nex
 
 ## Scheduler
 
-Add a server source with the `scheduler` module to press other server sources' buttons by itself. Its *Rules* box takes one rule per line:
+Add a server source with the `scheduler` module and put its widget on a dashboard. Admins build rules in the widget's editor; each rule says **when** it runs, optionally **if** it should, and what it **does**:
+
+- **When**: once (a date and time, or each day of a period at set times), repeating (every N minutes, hours, days, weeks, months or years, at times of day, on chosen days or days of the month, until a date, for a while or a number of times), a weekly plan (each day with its own times), or whenever a feed sends data (optionally only after the condition held for a while or for N readings, and again every so often while it holds).
+- **If**: value checks (above, below, between, is, changed), "no data for a while", a time window, days of the week and dates, grouped as *all of*, *any of* and *not*, nested as deep as needed.
+- **Do**: press another server source's button (with arguments and retries), wait, or show a notice in the widget.
+
+Each rule shows as a plain sentence with its state, next and last run; the History tab says what ran, why, and how it went. Anyone who may use the source's buttons can run a rule now, pause it or skip its next run (the module's `run`, `pause`, `resume` and `skip` actions, with the rule's id). Times follow the server's clock, daylight saving included. `cooldown` limits a rule to once in a while, and `catchUp` makes up a run missed while the scheduler was stopped.
+
+- It only presses buttons of server sources: the power source passes a shutdown on to the PC's agent itself.
+- Set the source's *Runs as* to a user, and the scheduler can only read and press what that user may; a dedicated user with only *Power: Shut down* is a good choice. Everything it presses shows in *Settings → Audit* and in the target's *Logs* as that user "through source scheduler".
+
+Rules are stored as JSON in the *Rules* setting; the format is described at the top of UniDash's `schedule.go`. The old one-rule-per-line format still works and is converted to JSON the first time the rules are saved from the widget:
 
 ```
 every 30m: press server/desk-power wake
 at 23:30 mon-fri: press server/desk-power shutdown
-when desk/system temps.cpu > 95: press server/desk-power shutdown
-when desk/system load.0 < 0.2 for 10, wait 1h: press server/desk-power shutdown
+when desk/system temps.cpu > 95 for 3, wait 1h: press server/desk-power shutdown
 ```
 
-- `every` takes times like `30s`, `15m`, `2h` or `1d`. `at` takes a time of day and days: `mon-fri`, `sat,sun`, or nothing for every day.
-- `when` follows a feed live and checks the value each time the feed sends data, so it reacts as fast as the data arrives. The value is a field of the message (`temps.cpu`, `disks.0.used`); compare with `>`, `>=`, `<`, `<=`, `=` or `!=`. `for N` needs it in N messages in a row. It presses once, then only again after the condition was false in between. With `wait`, it also waits that long before pressing again.
-- It only presses buttons of server sources: the power source passes a shutdown on to the PC's agent itself. Add `name=value` after the button to send it data.
-- Set the source's *Runs as* to a user, and the scheduler can only read and press what that user may; a dedicated user with only *Power: Shut down* is a good choice. Everything it presses shows in *Settings → Audit* and in the target's *Logs* as that user "through source scheduler".
-
-The widget lists each rule with its state: the value it last saw, when it next runs, and what pressing last said. The rules engine is built into UniDash (`unidash schedule`); this module runs it.
+The rules engine is built into UniDash (`unidash schedule`); this module runs it.
 
 ## Power: turning a PC on and off
 
