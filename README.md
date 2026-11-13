@@ -35,7 +35,7 @@ A module that needs another module on the same machine lists it in `depends` in 
 
 ## Developing
 
-A module is a `module.json`, an executable `run` that prints one JSON message per line, and optionally a `widget.js`. UniDash's README describes the whole format under *Writing a module*.
+A module is a `module.json`, an executable `run` that prints one JSON message per line, and optionally a `widget.js` with one or more widgets. UniDash's [docs/modules.md](http://192.168.1.51:3000/tony/UniDash/src/branch/main/docs/modules.md) describes the whole format.
 
 To try changes, point a local server at this folder. Without a local policy file, modules aren't checked:
 
@@ -85,7 +85,7 @@ The rules engine is built into UniDash (`unidash schedule`); this module runs it
 
 ## System, logs and weather
 
-- **system** reads `/proc` and `/sys` directly (every 2 seconds, or *Seconds between updates*). For temperatures it keeps the hottest sensor of each kind, by driver: `temps.cpu`, `temps.gpu` and `temps.disk`. Machines without sensors leave them empty.
+- **system** reads `/proc` and `/sys` directly (every 2 seconds, or *Seconds between updates*). It has two widgets: *Overview* (meters that zoom with their card) and *CPU and memory* (a live chart that fills its card, starting from the last ten minutes of history). For temperatures it keeps the hottest sensor of each kind, by driver: `temps.cpu`, `temps.gpu` and `temps.disk`. Machines without sensors leave them empty.
 - **logs** follows the systemd journal, optionally of one service (*Only this systemd unit*). A widget can show one machine or all of them, filtered by service and text. UniDash puts its users in the `systemd-journal` group so they can read the whole journal.
 - **weather** asks Open-Meteo, with no account or key: set a city, or a latitude and longitude, and the units.
 

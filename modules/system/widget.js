@@ -1,4 +1,5 @@
 import { h, addStyle } from '/static/app.js';
+import * as ui from '/static/ui.js';
 
 addStyle(`
 w-system { display: grid; gap: 0.55rem; }
@@ -35,5 +36,33 @@ export default class extends HTMLElement {
       meter('Disk', d.disk, `${gb(d.diskUsed)} / ${gb(d.diskTotal)}`),
       temps.length && h('div', { class: 'temps' }, temps.map(([k, v]) => h('span', {}, k + ' ', h('b', {}, `${Math.round(v)}°C`)))),
       h('div', { class: 'row muted' }, h('span', {}, d.host), h('span', {}, 'up ' + uptime(d.uptime))));
+  }
+}
+
+// history is a second widget: CPU and memory as a chart that fills its card. It starts with the last ten minutes
+// of saved history, when the viewer may read it, and adds each reading as it comes.
+export class history extends HTMLElement {
+  connectedCallback() {
+    if (this.chart) return;
+    this.rows = [];
+    this.chart = ui.chart([], {
+      x: 't', series: [{ key: 'cpu', label: 'CPU' }, { key: 'mem', label: 'Memory' }], unit: '%', min: 0, max: 100,
+      curve: 'smooth', height: 'fill', keep: 600, label: 'CPU and memory',
+    });
+    this.append(this.chart);
+    if (this.feed.startsWith('*/')) return; // shortcut: one machine per chart; all machines would need a series each
+    const to = Math.floor(Date.now() / 1000);
+    fetch(`/api/history?feed=${encodeURIComponent(this.feed)}&from=${to - 600}&to=${to}&points=300&fields=cpu,mem`)
+      .then(r => r.ok ? r.json() : null).then(saved => {
+        const first = this.rows[0]?.t ?? Infinity;
+        const old = (saved?.points || []).map(p => ({ t: new Date(p.t * 1000), cpu: p.v.cpu?.[0], mem: p.v.mem?.[0] })).filter(r => r.t < first);
+        if (old.length) this.chart.set(this.rows = [...old, ...this.rows].slice(-600));
+      }).catch(() => {});
+  }
+  push(d) {
+    const row = { t: new Date(), cpu: d.cpu, mem: d.mem };
+    this.rows.push(row);
+    if (this.rows.length > 600) this.rows.shift();
+    this.chart.push(row);
   }
 }

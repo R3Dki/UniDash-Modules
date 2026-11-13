@@ -1,10 +1,14 @@
 {
   "name": "System",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "CPU, memory, disk, load, uptime, and the CPU, GPU and disk temperatures.",
   "capabilities": ["read"],
   "requires": ["awk", "df"],
   "size": [4, 3],
+  "widgets": [
+    { "name": "overview", "label": "Overview", "description": "CPU, memory, disk, temperatures and uptime. Grows and shrinks with its card.", "min": [3, 3], "scale": "zoom" },
+    { "name": "history", "label": "CPU and memory", "description": "CPU and memory use as a live chart that fills its card", "size": [6, 3], "min": [3, 2] }
+  ],
   "settings": [
     { "key": "every", "label": "Seconds between updates", "hint": "Default 2" }
   ],

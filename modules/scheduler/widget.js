@@ -18,11 +18,11 @@ w-scheduler .rule .txt small { color: var(--muted); font-size: 12px; overflow-wr
 w-scheduler .rule .txt small.bad { color: var(--bad); }
 w-scheduler .rule .side { display: flex; align-items: center; gap: 4px; }
 w-scheduler .rule.off .txt b { color: var(--muted); }
-dialog.modal.sched-editor { width: min(44rem, calc(100% - 2rem)); z-index: 1000; }
-.sched-scrim { position: fixed; inset: 0; z-index: 999; background: var(--scrim); }
+dialog.modal.sched-editor { width: min(44rem, calc(100% - 2rem)); }
 .sched-editor .times { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .sched-editor .times > span { display: inline-flex; align-items: center; gap: 2px; }
 .sched-editor .plan { display: grid; grid-template-columns: 3rem 1fr; gap: 8px; align-items: center; }
+.sched-editor .ui-row:has(> .ui-field + .ui-field) { align-items: start; } /* labels line up when one field has a hint under it */
 .sched-editor .cond, .sched-editor .act { display: grid; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: var(--radius-sm, 8px); }
 .sched-editor .cond.group { border-style: dashed; }
 .sched-editor .cond .ui-spread > span, .sched-editor .act .ui-spread > span { font-size: 13px; color: var(--muted); }
@@ -328,15 +328,10 @@ function editor(r, { feeds, self, json, title }, save) {
     }
   };
   draw();
-  // Not showModal: ui.js puts its pickers and menus in the page's body, which a modal dialog makes inert. A scrim
-  // keeps the page behind out of reach instead.
-  const scrim = h('div', { class: 'sched-scrim' });
-  d = h('dialog', {
-    class: 'modal sched-editor', 'aria-label': title, onclose: () => (ui.leave(d), scrim.remove()),
-    onkeydown: e => e.key === 'Escape' && !document.querySelector('.ui-pop:popover-open') && d.close(),
-  }, h('h2', {}, title), body, h('div', { class: 'buttons' }, ui.button('Cancel', () => d.close()), ui.button('Save', done, { kind: 'primary' })));
-  document.body.append(scrim, d);
-  d.show();
+  d = h('dialog', { class: 'modal sched-editor', 'aria-label': title, onclose: () => ui.leave(d) },
+    h('h2', {}, title), body, h('div', { class: 'buttons' }, ui.button('Cancel', () => d.close()), ui.button('Save', done, { kind: 'primary' })));
+  document.body.append(d);
+  d.showModal(); // ui.js opens its menus and pickers inside the dialog, so they still work
 }
 
 // times edits a list of times of day in place.
