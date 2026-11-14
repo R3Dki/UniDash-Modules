@@ -1,0 +1,23 @@
+{
+  "name": "JSON API",
+  "version": "1.0.0",
+  "description": "Any HTTP API that answers JSON: polls a URL and picks values out with paths, into a live widget and the log store, to chart later, and gives them to UniDash's query panel, as series when the answer holds a list with times.",
+  "runs": ["server"],
+  "capabilities": ["network"],
+  "requires": ["python3"],
+  "interval": 60,
+  "keep": 300,
+  "size": [4, 3],
+  "min": [3, 2],
+  "settings": [
+    { "key": "url", "label": "URL", "required": true,
+      "hint": "The URL to GET, like https://api.example.com/status. $__from and $__to become the time range in unix seconds, like ?start=$__from&end=$__to" },
+    { "key": "headers", "label": "Headers", "lines": true, "secret": true,
+      "hint": "One per line, Name: value, like Authorization: Bearer abc123. Empty means none" },
+    { "key": "paths", "label": "Paths", "lines": true,
+      "hint": "One per line, name: path, like temp: data.sensors[0].temp, or for a list with times, name: items[*].value @ items[*].time. Lines starting with # are skipped. Empty means nothing is polled" },
+    { "key": "interval", "label": "Seconds between polls", "hint": "Default 60, at least 5" }
+  ],
+  "actions": [{ "name": "query", "label": "Query", "hidden": true, "returns": "json", "cache": 10 }],
+  "logs": { "labels": { "name": "" }, "anyLabels": true }
+}

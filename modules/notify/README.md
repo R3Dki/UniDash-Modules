@@ -1,6 +1,7 @@
 # Notify
 
-Notification channels for UniDash: ntfy, Telegram, Discord, Slack, Gotify, email over SMTP and webhooks. Other
+Notification channels for UniDash: ntfy, Telegram, Discord, Slack, Gotify, Matrix, Pushover, email over SMTP and
+webhooks. Other
 modules and the rules engine send messages through its hidden `send` action; its widget lists the channels, shows how
 the last message went, and has a **Send test** button.
 
@@ -63,7 +64,8 @@ discord://<webhook id>/<token>
 
 *Server settings → Integrations → Webhooks → New Webhook*, pick the channel, *Copy Webhook URL*. From
 `https://discord.com/api/webhooks/123456789012345678/AbCdEf…`, write `discord://123456789012345678/AbCdEf…`.
-Mentions are turned off, so a log line with `@everyone` in it pings nobody.
+Mentions are turned off, so a log line with `@everyone` in it pings nobody. Messages over Discord's 2000 characters
+are cut, ending with `…`.
 
 ### Slack
 
@@ -83,6 +85,35 @@ gotify://example.com/gotify/<app token>        Gotify under a path
 ```
 
 In Gotify, *Apps → Create application*, and copy its token. Priorities are 4 (info), 7 (warning) and 10 (critical).
+
+### Matrix
+
+```
+matrix://<user>:<access token>@<homeserver>/<room id or alias>
+mx: matrix://unidash-bot:syt_dW5p_abc123@matrix.example.org/#alerts:example.org
+matrix://syt_dW5p_abc123@matrix.example.org/!AbCdEf:example.org
+matrix+http://bot:syt_abc@192.168.1.10:8008/#alerts:home      plain http
+```
+
+1. Make an account for the bot (or use your own) and invite it to the room.
+2. Get its access token: in Element, *Settings → Help & About → Access Token* (or log in with
+   `POST /_matrix/client/v3/login`). The user name before the token is only a reminder; it can be left out.
+3. The homeserver is the host Element shows as your server's address for the client API, like `matrix-client.matrix.org`
+   for matrix.org accounts (no `.well-known` lookup is done).
+
+A room alias (`#alerts:example.org`) is looked up on every message; a room id (`!AbCdEf:example.org`, under the room's
+*Settings → Advanced*) skips that. The title is in bold, and each message has a transaction id of its own.
+
+### Pushover
+
+```
+pushover://<user key>@<app token>
+po: pushover://uQiRzpo4DXghDmr9QzzfQu27cmVRsG@azGDORePK8gMaC0QOYAMyEEuzJnyUi
+```
+
+The user key is on your pushover.net dashboard; create an application there (*Create an Application/API Token*) for
+the app token. Priorities are -1 (info: no sound), 0 (warning) and 1 (critical: past quiet hours); a link becomes
+the message's URL.
 
 ### Email
 
@@ -104,7 +135,8 @@ smtp+plain://host[:port]/?…
 mail: smtps://me%40gmail.com:abcdefghijklmnop@smtp.gmail.com
 ```
 
-Messages are plain text in UTF-8, with the severity in front of the subject for warnings and critical ones.
+Messages are plain text in UTF-8, with the severity in front of the subject for warnings and critical ones. Lines
+longer than SMTP's 998 bytes are broken onto several, on whole characters.
 
 ### Webhook
 
@@ -161,7 +193,8 @@ failed, the action fails too (HTTP 502, with the same lines).
 - Titles lose their line breaks before going in a header, so a text can't add headers of its own; email addresses
   are checked, and links must be http or https.
 - JSON strings are escaped byte by byte (quotes, backslashes, line breaks, other control characters as `\u00XX`);
-  UTF-8 passes through. Slack's `&`, `<` and `>` are escaped; Telegram gets plain text; Discord mentions are off.
+  UTF-8 passes through. Slack's `&`, `<` and `>` are escaped; Matrix's bold title and text are HTML-escaped;
+  Telegram gets plain text; Discord mentions are off.
 - Email subjects are RFC 2047 encoded when they aren't plain ASCII, folded on whole characters; curl turns the body's
   line breaks into CRLF and escapes lines that start with a dot.
 - curl reads the server user's `~/.curlrc`, so a proxy or CA set there applies.
@@ -183,5 +216,6 @@ The last results are kept in `$UNIDASH_STATE/last.json`.
 
 `sh test.sh` checks every channel type against fake servers on 127.0.0.1 (HTTP, HTTPS and SMTP, written in Python,
 needing `python3` and `openssl`): headers, JSON escaping with quotes, backslashes, line breaks, tabs, control
-characters and Unicode, the email's encoding, errors without secrets, choosing channels, and the status. It runs in
+characters and Unicode, the email's encoding, the Matrix alias lookup, Discord's 2000 characters and email's
+998-byte lines, errors without secrets, choosing channels, and the status. It runs in
 a network namespace of its own when it can (`unshare -rn`), so nothing can reach a real service.

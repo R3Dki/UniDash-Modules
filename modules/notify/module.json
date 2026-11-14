@@ -1,7 +1,7 @@
 {
   "name": "Notify",
-  "version": "1.0.0",
-  "description": "Notification channels: ntfy, Telegram, Discord, Slack, Gotify, email over SMTP and webhooks. Other modules and the rules engine send messages through it; Send test checks your setup. Add it as a server source and write one channel per line; the module's README has examples for each.",
+  "version": "1.1.0",
+  "description": "Notification channels: ntfy, Telegram, Discord, Slack, Gotify, Matrix, Pushover, email over SMTP and webhooks. Other modules and the rules engine send messages through it; Send test checks your setup. Add it as a server source and write one channel per line; the module's README has examples for each.",
   "runs": ["server"],
   "capabilities": ["network"],
   "requires": ["curl"],
@@ -9,7 +9,7 @@
   "min": [3, 3],
   "settings": [
     { "key": "channels", "label": "Channels", "lines": true, "secret": true,
-      "hint": "One per line, optionally named: phone: ntfy://ntfy.sh/my-topic. Types: ntfy, telegram, discord, slack, gotify, smtp, smtps, webhook (see the README). Lines starting with # are skipped. Empty means no channels" },
+      "hint": "One per line, optionally named: phone: ntfy://ntfy.sh/my-topic. Types: ntfy, telegram, discord, slack, gotify, matrix, pushover, smtp, smtps, webhook (see the README). Lines starting with # are skipped. Empty means no channels" },
     { "key": "default", "label": "Default channels",
       "hint": "Channel names to send to when a message names none, separated by commas, like phone,mail. Empty means every channel" }
   ],

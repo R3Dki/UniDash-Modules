@@ -1,13 +1,17 @@
 {
   "name": "Scheduler",
-  "version": "2.1.0",
-  "description": "Rules that run by themselves: when a time comes, on a repeating schedule or a weekly plan, when data changes, or as alerts on log queries (each series firing on its own, pending, firing and resolved), and if conditions on live data, the time or the day hold, it presses buttons of other server sources, waits, shows notices and sends them through the notify module. Admins build rules in the widget's editor. Set Runs as below to limit what it may press and query; everything it presses shows in the audit log.",
+  "version": "2.3.0",
+  "description": "Rules that run by themselves: when a time comes, on a repeating schedule or a weekly plan, when data changes, or as alerts on log queries (each series firing on its own, pending, firing and resolved), and if conditions on live data, the time or the day hold, it presses buttons of other server sources, waits, shows notices and sends them through the notify module, by routes (grouped, repeated), with silences and quiet hours. Admins build rules in the widget's editor. Set Runs as below to limit what it may press and query; everything it presses shows in the audit log.",
   "runs": ["server"],
   "capabilities": ["control"],
   "size": [6, 4],
+  "widgets": [
+    { "name": "rules", "label": "Scheduler", "description": "Rules with their state, the history of runs, notices, and alerting: routes, silences and quiet hours" },
+    { "name": "alerts", "label": "Alerts", "description": "The alerts of rules on log queries: firing first, then pending and resolved", "size": [4, 4], "min": [3, 2] }
+  ],
   "settings": [
     { "key": "rules", "label": "Rules", "lines": true, "role": "server",
-      "hint": "Easiest with the editor in the scheduler's widget. Saved here as a JSON list of rules, each { id, name, enabled, when, if, do, cooldown, catchUp } (described in the module's README), which you can also edit by hand. The old format, one rule per line like at 23:30 mon-fri: press server/desk-power shutdown, still works; the editor turns it into JSON." }
+      "hint": "Easiest with the editor in the scheduler's widget. Saved here as a JSON list of rules, each { id, name, enabled, when, if, do, cooldown, catchUp }, or as { rules, routes, silences, quiet } once there are routes, silences or quiet hours (all described in the module's README), which you can also edit by hand. The old format, one rule per line like at 23:30 mon-fri: press server/desk-power shutdown, still works; the editor turns it into JSON." }
   ],
   "actions": [
     { "name": "run", "label": "Run a rule now" },

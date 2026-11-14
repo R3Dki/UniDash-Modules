@@ -44,6 +44,52 @@ urldecode() {
 		}'
 }
 
+# urlencode percent-encodes all but unreserved characters, for one path segment.
+urlencode() {
+	printf '%s' "$1" | LC_ALL=C awk '
+		BEGIN { for (i = 1; i < 256; i++) ord[sprintf("%c", i)] = i }
+		{ n = length($0); for (i = 1; i <= n; i++) { c = substr($0, i, 1); if (c ~ /[A-Za-z0-9._~-]/) printf "%s", c; else printf "%%%02X", ord[c] } }'
+}
+
+# htmlesc escapes $1 for HTML, with <br> for line breaks.
+htmlesc() {
+	printf '%s\n' "$1" | sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g; s/"/\&quot;/g' | LC_ALL=C awk 'NR > 1 { printf "<br>" } { printf "%s", $0 }'
+}
+
+# shorten cuts $1 to at most $2 characters, the last one an …, counting as JavaScript does (an emoji can be two).
+shorten() {
+	printf '%s' "$1" | LC_ALL=C awk -v max="$2" '
+		BEGIN { for (i = 1; i < 256; i++) ord[sprintf("%c", i)] = i }
+		{ s = s (NR > 1 ? "\n" : "") $0 }
+		END {
+			n = length(s); u = 0; cut = 0
+			for (i = 1; i <= n; i++) {
+				o = ord[substr(s, i, 1)]
+				if (o >= 128 && o < 192) continue
+				u += o >= 240 ? 2 : 1
+				if (u > max - 1 && !cut) cut = i
+				if (u > max) { printf "%s…", substr(s, 1, cut - 1); exit }
+			}
+			printf "%s", s
+		}'
+}
+
+# wrap breaks lines longer than SMTP's 998 bytes on whole characters. A line starting with a dot gets one byte
+# less: curl doubles that dot on the way.
+wrap() {
+	LC_ALL=C awk '
+		BEGIN { for (i = 1; i < 256; i++) ord[sprintf("%c", i)] = i }
+		{
+			l = $0
+			while (length(l) > (lim = (substr(l, 1, 1) == "." ? 997 : 998))) {
+				p = lim + 1
+				while (p > 2 && ord[substr(l, p, 1)] >= 128 && ord[substr(l, p, 1)] < 192) p--
+				print substr(l, 1, p - 1); l = substr(l, p)
+			}
+			print l
+		}'
+}
+
 # qencode makes $1 a mail header value: as it is when it's short printable ASCII, else RFC 2047 =?UTF-8?Q?…?= words
 # on folded lines, each ending on a whole character.
 qencode() {
@@ -99,7 +145,7 @@ parse() {
 	case $name in *[!A-Za-z0-9_.-]*) name= err="a name can only have letters, digits, -, _ and ."; return 1 ;; esac
 	scheme=${url%%://*}
 	case $scheme in
-	ntfy | ntfy+http | telegram | discord | slack | gotify | gotify+http | smtp | smtps | smtp+plain | webhook | webhook+http) ;;
+	ntfy | ntfy+http | telegram | discord | slack | gotify | gotify+http | matrix | matrix+http | pushover | smtp | smtps | smtp+plain | webhook | webhook+http) ;;
 	*[!a-z+]*) err="unknown channel type"; return 1 ;;
 	*) err="unknown channel type: $scheme"; return 1 ;;
 	esac
@@ -146,6 +192,18 @@ deliver() {
 	case $scheme in *+http) proto=http ;; esac
 	c=
 	post_json() { add header "Content-Type: application/json"; printf '%s' "$1" > "$res.in"; }
+	# call runs curl with the config in $c, and fails the channel unless the answer is a 2xx. The config, with the URL
+	# and credentials, goes in on stdin: a command line can be read by any local user.
+	call() {
+		printf '%s' "$c" | curl -sS --connect-timeout 10 --max-time 25 -K - -o "$res.out" -w '%{response_code}' > "$res.code" 2> "$res.err"
+		rc=$? c=
+		if [ "$rc" != 0 ]; then
+			e=$(sed -n '1s/^curl: //p' "$res.err" | redact)
+			fail "${e:-curl failed ($rc)}"
+		fi
+		code=$(cat "$res.code")
+		case $code in 2??) ;; *) fail "HTTP $code: $(tr '\r\n\t' '   ' < "$res.out" 2> /dev/null | cut -c1-200 | redact)" ;; esac
+	}
 	case $scheme in
 	ntfy*)
 		[ -n "$host" ] && [ -n "$path" ] || fail "write it like ntfy://ntfy.sh/topic"
@@ -166,8 +224,8 @@ deliver() {
 	discord)
 		[ -n "$host" ] && [ -n "$path" ] || fail "write it like discord://<webhook id>/<token>"
 		add url "https://discord.com/api/webhooks/$host/$path"
-		# Messages often quote logs: no @everyone or other mentions from them.
-		post_json "{\"content\":$(json "$msg"),\"allowed_mentions\":{\"parse\":[]}}" ;;
+		# Messages often quote logs: no @everyone or other mentions from them. Discord takes 2000 characters at most.
+		post_json "{\"content\":$(json "$(shorten "$msg" 2000)"),\"allowed_mentions\":{\"parse\":[]}}" ;;
 	slack)
 		[ -n "$path" ] || fail "write it like slack://T000/B000/XXXX"
 		add url "https://hooks.slack.com/services/$all"
@@ -179,6 +237,30 @@ deliver() {
 		add url "$proto://$base/message"
 		add header "X-Gotify-Key: ${path##*/}"
 		post_json "{\"title\":$(json "$title"),\"message\":$(json "${text:-$title}${link:+$nl$link}"),\"priority\":$gprio}" ;;
+	matrix*)
+		token=${pass:-$user}
+		[ -n "$host" ] && [ -n "$path" ] && [ -n "$token" ] || fail "write it like matrix://user:token@matrix.example.org/#room:example.org"
+		api="$proto://$host/_matrix/client/v3"
+		room=$(urldecode "$path")
+		case $room in
+		'#'*)
+			add url "$api/directory/room/$(urlencode "$room")"
+			add header "Authorization: Bearer $token"
+			call
+			room=$(sed -n 's/.*"room_id"[[:space:]]*:[[:space:]]*"\([^"\\]*\)".*/\1/p' "$res.out" | head -n 1)
+			case $room in '!'*) ;; *) fail "the server didn't say which room the alias is" ;; esac ;;
+		esac
+		add url "$api/rooms/$(urlencode "$room")/send/m.room.message/unidash-$(date +%s)-$$-$n"
+		add request PUT
+		add header "Authorization: Bearer $token"
+		html="<b>$(htmlesc "$mark$title")</b>${text:+<br>$(htmlesc "$text")}${link:+<br>$(htmlesc "$link")}"
+		post_json "{\"msgtype\":\"m.text\",\"body\":$(json "$msg"),\"format\":\"org.matrix.custom.html\",\"formatted_body\":$(json "$html")}" ;;
+	pushover)
+		secrets="$secrets$nl$host"
+		[ -n "$userinfo" ] && [ -n "$host" ] || fail "write it like pushover://<user key>@<app token>"
+		case $userinfo$host in *[!A-Za-z0-9]*) fail "Pushover keys are letters and digits" ;; esac
+		add url "https://api.pushover.net/1/messages.json"
+		post_json "{\"token\":\"$host\",\"user\":\"$userinfo\",\"title\":$(json "$title"),\"message\":$(json "${text:-$title}"),\"priority\":$pprio${link:+,\"url\":$(json "$link")}}" ;;
 	webhook*)
 		[ -n "$host" ] || fail "write it like webhook://example.com/path"
 		add url "$proto://$host/$path${query:+?$query}"
@@ -210,30 +292,18 @@ deliver() {
 			rcpts="$rcpts${rcpts:+, }$r"
 		done
 		IFS=" $tab$nl"
-		# shortcut: body lines aren't wrapped at 998 bytes (texts from the API are at most 1024); fine for real servers so far.
 		{
 			printf 'From: UniDash <%s>\nTo: %s\nSubject: %s\n' "$from" "$rcpts" "$(qencode "$mark$title")"
 			printf 'Date: %s\n' "$(LC_ALL=C date -u '+%a, %d %b %Y %H:%M:%S +0000')"
 			printf 'MIME-Version: 1.0\nContent-Type: text/plain; charset=utf-8\nContent-Transfer-Encoding: 8bit\n\n'
-			printf '%s\n' "${text:-$title}${link:+$nl$nl$link}" | tr -d '\r'
+			printf '%s\n' "${text:-$title}${link:+$nl$nl$link}" | tr -d '\r' | wrap
 		} > "$res.in"
 		c="${c}crlf$nl" # curl turns the LFs into CRLFs and escapes lines that start with a dot
 		add upload-file "$res.in" ;;
 	esac
 	case $scheme in smtp*) ;; *) add data-binary "@$res.in" ;; esac
-
-	# The config, with the URL and credentials, goes in on stdin: a command line can be read by any local user.
-	printf '%s' "$c" | curl -sS --connect-timeout 10 --max-time 40 -K - -o "$res.out" -w '%{response_code}' > "$res.code" 2> "$res.err"
-	rc=$?
-	if [ "$rc" != 0 ]; then
-		e=$(sed -n '1s/^curl: //p' "$res.err" | redact)
-		fail "${e:-curl failed ($rc)}"
-	fi
-	code=$(cat "$res.code")
-	case $code in
-	2??) printf 'ok\tsent\n' > "$res" ;;
-	*) fail "HTTP $code: $(tr '\r\n\t' '   ' < "$res.out" 2> /dev/null | cut -c1-200 | redact)" ;;
-	esac
+	call
+	printf 'ok\tsent\n' > "$res"
 }
 
 picked() {
@@ -259,9 +329,9 @@ send() {
 	[ -n "$title$text" ] || { echo "nothing to send: give a title or a text" >&2; exit 2; }
 	title=${title:-UniDash}
 	case $severity in
-	'' | info) severity=info prio=3 gprio=4 tag=information_source mark= ;;
-	warning) prio=4 gprio=7 tag=warning mark='⚠️ ' ;;
-	critical) prio=5 gprio=10 tag=rotating_light mark='🚨 ' ;;
+	'' | info) severity=info prio=3 gprio=4 pprio=-1 tag=information_source mark= ;;
+	warning) prio=4 gprio=7 pprio=0 tag=warning mark='⚠️ ' ;;
+	critical) prio=5 gprio=10 pprio=1 tag=rotating_light mark='🚨 ' ;;
 	*) echo "severity must be info, warning or critical" >&2; exit 2 ;;
 	esac
 	case $link in

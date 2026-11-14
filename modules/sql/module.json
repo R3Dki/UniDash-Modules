@@ -1,0 +1,23 @@
+{
+  "name": "SQL",
+  "version": "1.0.0",
+  "description": "PostgreSQL, MySQL, MariaDB or SQLite, read-only through their own clients: polls your queries into a live widget and the log store, to chart later, and answers queries for UniDash's query panel.",
+  "runs": ["server"],
+  "capabilities": ["network"],
+  "requires": ["python3"],
+  "interval": 60,
+  "keep": 300,
+  "size": [4, 3],
+  "min": [3, 2],
+  "settings": [
+    { "key": "driver", "label": "Database", "options": ["postgres", "mysql", "sqlite"],
+      "hint": "postgres needs psql, mysql (also MariaDB) needs mysql or mariadb, sqlite needs sqlite3 3.37 or newer, installed on the server" },
+    { "key": "dsn", "label": "DSN", "required": true, "secret": true,
+      "hint": "postgres://user:password@host:5432/db (or host=… dbname=… user=… password=…), mysql://user:password@host:3306/db (?socket=/path for a socket), or for SQLite the database file's full path. Use a user that can only read" },
+    { "key": "queries", "label": "Queries", "lines": true,
+      "hint": "One per line, name: SQL, like orders: SELECT count(*) FROM orders WHERE $__timeFilter(created_at). The value is the first number in the first row. Only SELECT, WITH, SHOW and EXPLAIN. Lines starting with # are skipped. Empty means nothing is polled; the query panel can still use this source" },
+    { "key": "interval", "label": "Seconds between polls", "hint": "Default 60, at least 5" }
+  ],
+  "actions": [{ "name": "query", "label": "Query", "hidden": true, "returns": "json", "cache": 10 }],
+  "logs": { "labels": { "name": "" }, "anyLabels": true }
+}

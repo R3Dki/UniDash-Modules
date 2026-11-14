@@ -1,7 +1,11 @@
 // The scheduler's widget: each rule as a sentence with its state, when it runs next and how its last run went,
-// the history of runs, the notices rules show, and the alerts of rules on log queries (each series firing or pending). Admins add and change rules in an editor, which saves them as
+// the history of runs, the notices rules show, and the alerts of rules on log queries (each series firing or pending).
+// The Alerting tab lists routes, silences and quiet hours, which admins edit there; a firing alert can be silenced
+// from its rule. Routes, silences and quiet hours are saved with the rules, in an object {rules, routes, silences,
+// quiet} instead of the plain list. Admins add and change rules in an editor, which saves them as
 // JSON in the source's rules setting; whoever may use the source's buttons can run a rule now, pause it or skip its
-// next run. The rule format is described at the top of UniDash's schedule.go.
+// next run. The rule format is described at the top of UniDash's schedule.go. The second widget, alerts
+// (at the end), lists the query rules' alerts.
 import * as ui from '/static/ui.js';
 import { api } from '/static/app.js';
 
@@ -34,6 +38,8 @@ dialog.modal.sched-editor { width: min(44rem, calc(100% - 2rem)); }
 .sched-editor .ui-row > .ui-field { flex: 1 1 9rem; min-width: 0; }
 .sched-editor textarea { min-height: 18rem; }
 .sched-editor .query textarea { min-height: 5rem; }
+.sched-editor .match { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 9rem) minmax(0, 1fr) auto; gap: 6px; align-items: center; }
+.sched-editor .match > * { min-width: 0; width: 100%; }
 `);
 
 // ---- small helpers
@@ -81,6 +87,9 @@ function set(o, key, v) {
 }
 
 const me = api('/me').catch(() => ({}));
+const localTime = ms => { const d = new Date(ms); return `${isoDay(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+// matchText is label matchers the short way: unit=~nginx.*, severity=critical.
+const matchText = m => Object.entries(m || {}).map(([k, v]) => /^(=~|!~|!=|=)/.test(v) ? k + v : `${k}=${v}`).join(', ') || 'everything';
 
 // ---- the widget
 
@@ -91,14 +100,17 @@ export default class extends HTMLElement {
     this.rulesBox = ui.col();
     this.historyBox = ui.list([], { empty: 'Nothing has run yet' });
     this.noticesBox = ui.list([], { empty: 'No notices' });
+    this.alertingBox = ui.col();
     this.tabs = ui.tabs([
       { label: 'Rules', content: this.rulesBox },
       { label: 'History', content: this.historyBox },
       { label: 'Notices', content: this.noticesBox },
+      { label: 'Alerting', content: this.alertingBox },
     ], { label: 'Scheduler' });
     this.replaceChildren(ui.col(this.notice, this.tabs));
     me.then(m => {
       this.admin = !!m.admin;
+      this.user = m.user || '';
       this.draw();
     });
     this.draw();
@@ -128,6 +140,54 @@ export default class extends HTMLElement {
     const n = notices[0];
     const fresh = n && Date.now() - new Date(n.t) < 12 * 3600e3 && n.t !== this.closed;
     this.notice.replaceChildren(...(fresh ? [ui.alert(n.text, { tone: tone(n.tone), title: n.name, onclose: () => (this.closed = n.t) })] : []));
+    this.alertingBox.replaceChildren(...this.alerting(d));
+  }
+
+  // alerting lists the routes, silences and quiet hours, with what admins can do to them.
+  alerting(d) {
+    const tools = items => this.admin ? ui.menu('', items.filter(Boolean), { small: true, title: 'Actions' }) : null;
+    const del = (key, i, done = 'Deleted') => ({ label: key === 'silences' ? 'End' : 'Delete', icon: 'trash', danger: true,
+      onclick: () => this.change((list, set) => {
+        if (key !== 'silences') this.same(set, key);
+        const at = key === 'silences' ? set.silences.findIndex(x => x.id === i) : i;
+        if (at < 0) throw new Error('It isn\'t in the saved setting any more');
+        set[key].splice(at, 1);
+      }, done) });
+    const routes = d.routes || [], silences = d.silences || [], quiet = d.quiet || [];
+    const add = (label, fn) => this.admin && ui.row(ui.button(label, fn, { icon: 'plus', small: true, kind: 'soft' }));
+    return [
+      h('h3', {}, 'Routes'),
+      hint('Notices sent “through the routes” go to the first route that matches, and on to the next ones while a route says so.'),
+      ui.list(routes.map((rt, i) => ({
+        label: `${matchText(rt.match)} → ${rt.send}${rt.channels ? ` (${rt.channels})` : ''}`,
+        sub: [rt.continue && 'then the next ones too', (rt.groupBy || rt.groupWait) && `grouped${rt.groupBy?.length ? ' by ' + rt.groupBy.join(', ') : ''} after ${rt.groupWait || '30s'}, then at most every ${rt.groupInterval || '5m'}`,
+          rt.repeat && `again every ${rt.repeat} while firing`].filter(Boolean).join(' · ') || null,
+        value: tools([{ label: 'Edit', icon: 'pencil', onclick: () => this.editRoute(i) },
+          i > 0 && { label: 'Earlier', icon: 'arrow-up', onclick: () => this.change((l, set) => (this.same(set, 'routes'), set.routes.splice(i - 1, 0, set.routes.splice(i, 1)[0]))) },
+          del('routes', i)]),
+      })), { empty: 'No routes' }),
+      add('Add a route', () => this.editRoute()),
+      h('h3', {}, 'Silences'),
+      ui.list(silences.map(x => ({
+        label: matchText(x.match), tone: x.active ? 'warn' : 'off',
+        sub: [`${x.active ? 'until' : 'ended'} ${when(x.ends)}`, x.comment, x.by && 'by ' + x.by].filter(Boolean).join(' · '),
+        value: tools([del('silences', x.id, x.active ? 'Ended' : 'Removed')]),
+      })), { empty: 'No silences' }),
+      add('Add a silence', () => this.editSilence({})),
+      h('h3', {}, 'Quiet hours'),
+      d.held > 0 && ui.alert(`${d.held} notification${d.held === 1 ? '' : 's'} held until quiet hours end`, { tone: 'warn' }),
+      ui.list(quiet.map((q, i) => ({
+        label: `${q.from}–${q.to}${q.days?.length ? ' on ' + q.days.map(x => DAY_NAMES[x] || x).join(', ') : ''}`,
+        sub: q.except ? 'except ' + matchText(q.except) : 'nothing goes out',
+        value: tools([{ label: 'Edit', icon: 'pencil', onclick: () => this.editQuiet(i) }, del('quiet', i)]),
+      })), { empty: 'No quiet hours' }),
+      add('Add quiet hours', () => this.editQuiet()),
+    ].filter(Boolean);
+  }
+
+  // same checks the setting's list is the one shown: the scheduler leaves out entries that are wrong.
+  same(set, key) {
+    if (set[key].length !== (this.data?.[key] || []).length) throw new Error(`Some ${key === 'quiet' ? 'quiet hours' : key} have problems: fix them in the source's settings first`);
   }
 
   // row is one rule: its switch, sentence, times, last result and a menu.
@@ -159,7 +219,9 @@ export default class extends HTMLElement {
     return h('div', { class: 'alerts' }, list.map(a => h('span', { class: a.state },
       ui.indicator(a.state === 'firing' ? 'bad' : 'warn'),
       h('code', {}, a.noData ? 'no data' : labels(a.labels)),
-      h('span', {}, `${a.noData ? '' : num(a.value) + ' · '}${a.state} since ${when(a.since)}`))));
+      h('span', {}, `${a.noData ? '' : num(a.value) + ' · '}${a.state} since ${when(a.since)}`),
+      a.silenced && ui.badge('silenced', 'off'), a.held && ui.badge('held', 'warn'),
+      this.admin && a.state === 'firing' && !a.silenced && ui.button('Silence', () => this.editSilence({ ...a.labels, rule: r.id }), { small: true, kind: 'ghost' }))));
   }
 
   menuItems(r) {
@@ -207,7 +269,18 @@ export default class extends HTMLElement {
     if (!inst) throw new Error(`There's no source ${name} any more`);
     const text = (inst.settings.rules || '').trim();
     let list = [], lost = [];
-    if (text.startsWith('[')) {
+    const set = { routes: [], silences: [], quiet: [] };
+    if (text.startsWith('{')) {
+      let o;
+      try {
+        o = JSON.parse(text);
+      } catch {
+        throw new Error("The saved rules aren't valid JSON: fix them in the source's settings first");
+      }
+      list = Array.isArray(o.rules) ? o.rules : [];
+      for (const k of Object.keys(set)) if (Array.isArray(o[k])) set[k] = o[k];
+      list.forEach((r, i) => r && typeof r === 'object' && (r.id ||= 'r' + (i + 1)));
+    } else if (text.startsWith('[')) {
       try {
         list = JSON.parse(text);
       } catch {
@@ -221,11 +294,14 @@ export default class extends HTMLElement {
       list = rules.filter(r => r.def).map(r => structuredClone(r.def));
       lost = rules.filter(r => !r.def).map(r => r.sentence);
     }
-    return { name, inst, list, lost };
+    return { name, inst, list, lost, set };
   }
 
-  async save({ name, inst }, list) {
-    const rules = list.length ? '[\n' + list.map(r => '  ' + JSON.stringify(r)).join(',\n') + '\n]' : '[]';
+  // save writes the rules as a list, or as an object when there are routes, silences or quiet hours too.
+  async save({ name, inst, set }, list) {
+    const lines = (a, ind) => a.length ? `[\n${a.map(r => ind + '  ' + JSON.stringify(r)).join(',\n')}\n${ind}]` : '[]';
+    const extra = Object.entries(set || {}).filter(([, a]) => a.length);
+    const rules = extra.length ? `{\n  "rules": ${lines(list, '  ')}${extra.map(([k, a]) => `,\n  "${k}": ${lines(a, '  ')}`).join('')}\n}` : lines(list, '');
     await api('/instances/' + encodeURIComponent(name), { method: 'PUT', body: { module: inst.module, settings: { ...inst.settings, rules }, runAs: inst.runAs } });
   }
 
@@ -234,7 +310,7 @@ export default class extends HTMLElement {
     try {
       const saved = await this.load();
       if (saved.lost.length && !confirm(`Saving turns the rules into JSON, and these lines, which don't read, are left out:\n\n${saved.lost.join('\n')}`)) return this.draw();
-      fn(saved.list);
+      fn(saved.list, saved.set);
       await this.save(saved, saved.list);
       ui.toast(done, { tone: 'good' });
     } catch (e) {
@@ -266,6 +342,155 @@ export default class extends HTMLElement {
       ui.toast('Saved. The scheduler starts again with the new rules.', { tone: 'good' });
     });
   }
+
+  // editRoute opens the editor on route i, or on a new one.
+  async editRoute(i) {
+    let saved, feeds;
+    try {
+      [saved, feeds] = await Promise.all([this.load(), api('/feeds').catch(() => [])]);
+      this.same(saved.set, 'routes');
+    } catch (e) {
+      return ui.toast(e.message, { tone: 'bad' });
+    }
+    const rt = i == null ? { send: '' } : structuredClone(saved.set.routes[i]);
+    rt.match ||= {};
+    const body = h('div', { class: 'ui-col' });
+    const draw = () => {
+      const grouped = !!(rt.groupBy || rt.groupWait);
+      body.replaceChildren(...[
+        ui.field('Notices that match', matchers(rt.match), 'The alert\'s labels, rule (the rule\'s id) and severity (critical, warning or info). None: every notice.'),
+        ui.row(
+          ui.field('Send to', notifySelect(feeds, rt.send, v => (rt.send = v))),
+          ui.field('Channels', ui.input(rt.channels || '', v => set(rt, 'channels', v.replace(/\s+/g, '')), { placeholder: 'like phone,mail; empty: its default', live: true }))),
+        ui.checkbox('Then the next routes that match too', !!rt.continue, v => set(rt, 'continue', v || null)),
+        ui.checkbox('Group notices that come together', grouped, v => {
+          if (v) rt.groupWait = '30s';
+          else for (const k of ['groupBy', 'groupWait', 'groupInterval']) delete rt[k];
+          draw();
+        }),
+        grouped && ui.row(
+          ui.field('Group by', ui.input((rt.groupBy || []).join(', '), v => set(rt, 'groupBy', v.split(/[\s,]+/).filter(Boolean)), { placeholder: 'labels, like unit; empty: one group', live: true })),
+          ui.field('Wait', duration(rt.groupWait, v => set(rt, 'groupWait', v), 'like 30s (the default)')),
+          ui.field('Then at most every', duration(rt.groupInterval, v => set(rt, 'groupInterval', v), 'like 5m (the default)'))),
+        ui.field('Send again while it fires, every', duration(rt.repeat, v => set(rt, 'repeat', v), "like 4h; empty: don't"),
+          "A rule's own “again” then doesn't send through this route."),
+      ].filter(Boolean));
+    };
+    draw();
+    modal(i == null ? 'New route' : 'Edit route', body, async () => {
+      if (!rt.send) throw new Error('Pick the notify source to send to');
+      if (!Object.keys(rt.match).length) delete rt.match;
+      if (i == null) saved.set.routes.push(rt);
+      else saved.set.routes[i] = rt;
+      await this.save(saved, saved.list);
+      ui.toast('Saved. The scheduler starts again with it.', { tone: 'good' });
+    });
+  }
+
+  // editSilence opens a new silence on these labels, like a firing alert's.
+  async editSilence(match) {
+    let saved;
+    try {
+      saved = await this.load();
+    } catch (e) {
+      return ui.toast(e.message, { tone: 'bad' });
+    }
+    const sl = { id: newId(saved.set.silences), match: { ...match }, until: localTime(Date.now() + 3600e3) };
+    if (this.user) sl.by = this.user;
+    const body = h('div', { class: 'ui-col' });
+    const draw = () => body.replaceChildren(
+      ui.field('Silence notices that match', matchers(sl.match)),
+      ui.field('For', ui.segmented([['1h', '1 hour'], ['4h', '4 hours'], ['1d', '1 day'], ['1w', '1 week']], null, v => {
+        sl.until = localTime(Date.now() + { '1h': 3600e3, '4h': 4 * 3600e3, '1d': 864e5, '1w': 7 * 864e5 }[v]);
+        draw();
+      }, { label: 'For' })),
+      ui.row(
+        ui.field('Until', ui.datePicker(sl.until.slice(0, 10), v => v && (sl.until = v + sl.until.slice(10)))),
+        ui.field('At', ui.timePicker(sl.until.slice(11), v => (sl.until = sl.until.slice(0, 11) + v), { step: 5 }))),
+      ui.field('Comment', ui.input(sl.comment || '', v => set(sl, 'comment', v.trim()), { placeholder: 'optional, like upgrading nginx', live: true })),
+      hint('Its alerts still fire and show here, and presses still happen: only its notices are kept in.'));
+    draw();
+    modal('New silence', body, async () => {
+      if (!Object.keys(sl.match).length) throw new Error('Add a label to match, or it would silence everything');
+      saved.set.silences = saved.set.silences.filter(x => !(Date.parse(x.until) < Date.now() - 7 * 864e5)); // ended over a week ago
+      saved.set.silences.push(sl);
+      await this.save(saved, saved.list);
+      ui.toast('Silenced. The scheduler starts again with it.', { tone: 'good' });
+    });
+  }
+
+  // editQuiet opens the editor on quiet hours i, or on new ones.
+  async editQuiet(i) {
+    let saved;
+    try {
+      saved = await this.load();
+      this.same(saved.set, 'quiet');
+    } catch (e) {
+      return ui.toast(e.message, { tone: 'bad' });
+    }
+    const q = i == null ? { from: '22:00', to: '07:00', except: { severity: 'critical' } } : structuredClone(saved.set.quiet[i]);
+    q.except ||= {};
+    modal(i == null ? 'New quiet hours' : 'Edit quiet hours', h('div', { class: 'ui-col' },
+      ui.row(
+        ui.field('From', ui.timePicker(q.from, v => (q.from = v), { step: 5 })),
+        ui.field('To', ui.timePicker(q.to, v => (q.to = v), { step: 5 }))),
+      ui.field('On', ui.weekdays(q.days || [], v => set(q, 'days', v)), 'None: every day. Past midnight, they belong to the day they start.'),
+      ui.field('Except notices that match', matchers(q.except), 'Like severity is critical: those still go out.'),
+      hint("Notices to notify sources wait until quiet hours end, then go out as one summary. One whose alert was resolved meanwhile is dropped. Widget notices don't wait.")),
+    async () => {
+      if (q.from === q.to) throw new Error('From and to need to differ');
+      if (!Object.keys(q.except).length) delete q.except;
+      if (i == null) saved.set.quiet.push(q);
+      else saved.set.quiet[i] = q;
+      await this.save(saved, saved.list);
+      ui.toast('Saved. The scheduler starts again with it.', { tone: 'good' });
+    });
+  }
+}
+
+// modal opens a small editor in a dialog; save throws to say what's wrong and stay open.
+function modal(title, body, save) {
+  const d = h('dialog', { class: 'modal sched-editor', 'aria-label': title, onclose: () => ui.leave(d) },
+    h('h2', {}, title), body, h('div', { class: 'buttons' }, ui.button('Cancel', () => d.close()), ui.button('Save', async () => {
+      try {
+        await save();
+        d.close();
+      } catch (e) {
+        ui.toast(e.message, { tone: 'bad' });
+      }
+    }, { kind: 'primary' })));
+  document.body.append(d);
+  d.showModal();
+}
+
+const MATCH_OPS = [['=', 'is'], ['!=', 'is not'], ['=~', 'matches'], ['!~', "doesn't match"]];
+
+// matchers edits label matchers in place, like {"unit": "=~nginx.*", "severity": "critical"}.
+function matchers(obj) {
+  const rows = Object.entries(obj).map(([k, v]) => {
+    const op = /^(=~|!~|!=|=)/.exec(v)?.[1];
+    return { k, op: op || '=', v: op ? v.slice(op.length) : v };
+  });
+  const write = () => {
+    for (const k of Object.keys(obj)) delete obj[k];
+    for (const r of rows) if (r.k.trim()) obj[r.k.trim()] = (r.op === '=' && !/^[=!]/.test(r.v) ? '' : r.op) + r.v;
+  };
+  const box = h('div', { class: 'ui-col' });
+  const draw = () => box.replaceChildren(...rows.map((r, i) => h('div', { class: 'match' },
+    ui.input(r.k, v => ((r.k = v), write()), { placeholder: 'label, like unit', label: 'Label', suggestions: ['severity', 'rule', 'unit', 'agent', 'feed'], live: true }),
+    ui.select(MATCH_OPS, r.op, v => ((r.op = v), write()), { label: 'Comparison' }),
+    ui.input(r.v, v => ((r.v = v), write()), { placeholder: r.op.includes('~') ? 'a regular expression' : 'value', label: 'Value', live: true }),
+    ui.button('', () => (rows.splice(i, 1), write(), draw()), { icon: 'x', title: 'Remove', small: true, kind: 'ghost' }))),
+  ui.button('Add a label', () => (rows.push({ k: '', op: '=', v: '' }), draw()), { icon: 'plus', small: true, kind: 'ghost' }));
+  draw();
+  return box;
+}
+
+// notifySelect picks a server source of the notify module.
+function notifySelect(feeds, value, cb) {
+  const opts = feeds.filter(f => f.id.startsWith('server/') && f.module === 'notify').map(f => [f.id, `${f.label} (${f.id})`]);
+  if (value && !opts.some(([id]) => id === value)) opts.unshift([value, value]);
+  return ui.select(opts, value, cb, { placeholder: opts.length ? 'Pick a notify source' : 'Add a notify source first', label: 'Send to' });
 }
 
 // ---- the editor
@@ -632,7 +857,7 @@ function actionRow(list, i, { sources, notifiers, query }, redraw) {
     parts = ui.field('For', duration(s.wait, v => (s.wait = v)));
   } else {
     label = 'Show a notice';
-    const to = [['', 'This widget'], ...notifiers.map(f => [f.id, `${f.label} (${f.id})`])];
+    const to = [['', 'This widget'], ['route', 'Through the routes'], ...notifiers.map(f => [f.id, `${f.label} (${f.id})`])];
     if (s.send && !to.some(([id]) => id === s.send)) to.push([s.send, s.send]);
     parts = [
       ui.row(ui.field('Text', ui.input(s.notify, v => (s.notify = v), { placeholder: query ? 'like Errors on {{.labels.unit}}: {{.value}}/s' : 'like Desk shut down', live: true })),
@@ -640,13 +865,14 @@ function actionRow(list, i, { sources, notifiers, query }, redraw) {
       ui.row(
         ui.field('Send to', ui.select(to, s.send || '', v => {
           set(s, 'send', v);
+          if (v === 'route') delete s.channels;
           if (!v) {
             delete s.channels;
             delete s.title;
           }
           redraw();
         }, { label: 'Send to' }), notifiers.length ? null : 'Add a server source with the notify module to send to phones, mail or chat.'),
-        s.send && ui.field('Channels', ui.input(s.channels || '', v => set(s, 'channels', v.replace(/\s+/g, '')), { placeholder: 'like phone,mail; empty: its default', live: true })),
+        s.send && s.send !== 'route' && ui.field('Channels', ui.input(s.channels || '', v => set(s, 'channels', v.replace(/\s+/g, '')), { placeholder: 'like phone,mail; empty: its default', live: true })),
         s.send && ui.field('Title', ui.input(s.title || '', v => set(s, 'title', v.trim()), { placeholder: "empty: the rule's name", live: true }))),
       (query || /{{/.test(s.notify + (s.title || ''))) && hint('Text and title can use {{.labels.unit}} (any label), {{.value}} or {{printf "%.2f" .value}}, {{.rule}}, {{.state}} (firing or resolved) and {{.query}}.'),
     ];
@@ -693,4 +919,45 @@ function tidy(r) {
   if (r.when?.week) for (const d of Object.keys(r.when.week)) if (!r.when.week[d].length) delete r.when.week[d];
   r.enabled = r.enabled !== false;
   return r;
+}
+
+// ---- the alerts widget: the alerts of rules on log queries, from the same messages as the rules widget, in
+// ui.alertList. Options: group (a label to group them by, or rule) and firing (only firing ones).
+
+const SEVERITY = { bad: 'critical', warn: 'warning' }; // a notice's tone, as the scheduler names it for routes and silences
+
+export class alerts extends HTMLElement {
+  static editor(options) {
+    const o = { ...options };
+    const el = ui.col(
+      ui.field('Group by', ui.input(o.group, v => (o.group = v.trim()), { live: true, label: 'Group by', placeholder: 'A label, like unit, or rule' })),
+      ui.checkbox('Only firing alerts', !!o.firing, v => (o.firing = v)));
+    return Object.defineProperty(el, 'value', { get: () => ({ ...o.group && { group: o.group }, ...o.firing && { firing: true } }) });
+  }
+
+  // list is the alerts in the scheduler's message d, as ui.alertList takes them. Silenced and held ones say so in a label.
+  static list(d, o = {}) {
+    return (Array.isArray(d?.rules) ? d.rules : []).flatMap(r => {
+      const step = r.def?.do?.find(s => s.notify), name = r.name || r.sentence;
+      return (r.alerts || []).filter(a => !o.firing || a.state === 'firing').map(a => ({
+        name, state: a.state, since: a.since, value: a.noData ? 'no data' : num(a.value), severity: step && (SEVERITY[step.tone] || 'info'),
+        labels: { ...a.labels, ...o.group === 'rule' && { rule: name }, ...a.silenced && { silenced: a.silenced }, ...a.held && { held: 'quiet hours' } },
+      }));
+    });
+  }
+
+  connectedCallback() { this.draw(); }
+  push(d) {
+    this.data = d;
+    this.draw();
+  }
+  options() {
+    this.box = null; // its grouping is set when it's made
+    this.draw();
+  }
+  draw() {
+    const o = typeof this.options === 'object' ? this.options : {};
+    if (!this.box) this.replaceChildren(this.box = ui.alertList([], { group: o.group, empty: 'No alerts' }));
+    this.box.set(alerts.list(this.data, o));
+  }
 }

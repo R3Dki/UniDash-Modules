@@ -8,12 +8,16 @@ Modules for [UniDash](http://192.168.1.51:3000/tony/UniDash). Each folder in `mo
 modules/
   docker/      Docker and Podman container logs
   files/       log files, through rotation, with multi-line entries
+  influxdb/    InfluxDB queries: Flux, InfluxQL and SQL
+  jsonapi/     any JSON API, with paths to pick values out
   logs/        the systemd journal
   loki/        logs pushed with Loki's API (Promtail, Alloy, Fluent Bit, Vector, Docker's Loki driver)
-  notify/      notifications: ntfy, Telegram, email, Discord, Slack, Gotify, webhooks
+  notify/      notifications: ntfy, Telegram, email, Discord, Slack, Matrix, Pushover, Gotify, webhooks
   otlp/        OpenTelemetry logs over HTTP
   power/       Wake-on-LAN, shut down and restart
+  prometheus/  PromQL from Prometheus, VictoriaMetrics, Mimir or Thanos
   scheduler/   rules that press buttons and alert on log queries: once, on a schedule, on a weekly plan or when data changes
+  sql/         read-only queries on PostgreSQL, MySQL, MariaDB or SQLite
   syslog/      syslog from routers, NAS boxes, firewalls (RFC 5424 and BSD, UDP and TCP)
   system/      CPU, memory, disk, load, uptime and temperatures
   weather/     current weather and a 5-day forecast
@@ -23,17 +27,23 @@ modules/
 |---|---|---|---|
 | `docker` | server and agents | read | a Docker or Podman socket |
 | `files` | server and agents | read | |
+| `influxdb` | server | network | `python3` |
+| `jsonapi` | server | network | `python3` |
 | `logs` | server and agents | read | `journalctl` |
 | `loki` | server | network | |
 | `notify` | server | network | `curl` |
 | `otlp` | server | network | |
 | `power` | server and agents | power, network | |
+| `prometheus` | server | network | `python3` |
 | `scheduler` | server | control | |
+| `sql` | server | network | `python3`, and `psql`, `mysql` or `sqlite3` |
 | `syslog` | server | network | |
 | `system` | server and agents | read | `awk`, `df` |
 | `weather` | server and agents | network | `curl` |
 
 The log modules (`docker`, `files`, `logs`, `loki`, `otlp`, `syslog`) send their lines to UniDash's log store, to search with LogQL in *Explore logs*; each folder's README.md says how to set it up.
+
+The data-source modules (`prometheus`, `influxdb`, `sql`, `jsonapi`) poll queries into a live widget and into the log store as values to chart with LogQL (`avg_over_time({feed="server/prom", name="cpu"} | unwrap value [5m])`), and answer queries over a time range through their hidden `query` action, in the shape of UniDash's `/api/query`.
 
 ## Installing
 
@@ -71,7 +81,7 @@ Add a server source with the `scheduler` module and put its widget on a dashboar
 - **If**: value checks (above, below, between, is, changed), "no data for a while", a time window, days of the week and dates, grouped as *all of*, *any of* and *not*, nested as deep as needed.
 - **Do**: press another server source's button (with arguments and retries), wait, or show a notice in the widget.
 
-Each rule shows as a plain sentence with its state, next and last run; the History tab says what ran, why, and how it went. Anyone who may use the source's buttons can run a rule now, pause it or skip its next run (the module's `run`, `pause`, `resume` and `skip` actions, with the rule's id). Times follow the server's clock, daylight saving included. `cooldown` limits a rule to once in a while, and `catchUp` makes up a run missed while the scheduler was stopped.
+Each rule shows as a plain sentence with its state, next and last run; the History tab says what ran, why, and how it went. The module's second widget, *Alerts*, lists the alerts of rules on log queries (firing, pending and resolved), grouped by a label if you like. Anyone who may use the source's buttons can run a rule now, pause it or skip its next run (the module's `run`, `pause`, `resume` and `skip` actions, with the rule's id). Times follow the server's clock, daylight saving included. `cooldown` limits a rule to once in a while, and `catchUp` makes up a run missed while the scheduler was stopped.
 
 - It only presses buttons of server sources: the power source passes a shutdown on to the PC's agent itself.
 - Set the source's *Runs as* to a user, and the scheduler can only read and press what that user may; a dedicated user with only *Power: Shut down* is a good choice. Everything it presses shows in *Settings → Audit* and in the target's *Logs* as that user "through source scheduler".

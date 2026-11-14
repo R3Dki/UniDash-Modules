@@ -1,0 +1,16 @@
+#!/bin/sh
+# Polls the queries every SETTING_INTERVAL seconds (default 60), printing their values as log lines; "run query" answers
+# one query over a time range for UniDash's query panel. The work is in source.py; this loop keeps only a shell in
+# memory between polls.
+case ${1:-} in
+?*) exec python3 source.py "$1" ;;
+esac
+interval=${SETTING_INTERVAL:-60}
+case $interval in
+'' | *[!0-9]*) echo "Seconds between polls: give a whole number, like 60" >&2; exit 1 ;;
+esac
+[ "$interval" -ge 5 ] || interval=5
+while :; do
+	python3 source.py poll || exit
+	sleep "$interval"
+done

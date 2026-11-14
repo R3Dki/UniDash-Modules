@@ -1,6 +1,6 @@
 import * as ui from '/static/ui.js';
 
-const TYPES = { ntfy: 'ntfy', telegram: 'Telegram', discord: 'Discord', slack: 'Slack', gotify: 'Gotify', smtp: 'Email', smtps: 'Email', webhook: 'Webhook' };
+const TYPES = { ntfy: 'ntfy', telegram: 'Telegram', discord: 'Discord', slack: 'Slack', gotify: 'Gotify', matrix: 'Matrix', pushover: 'Pushover', smtp: 'Email', smtps: 'Email', webhook: 'Webhook' };
 
 // The channels by name and type (the run script never sends their URLs), the last message's results, and Send test.
 export default class extends HTMLElement {
