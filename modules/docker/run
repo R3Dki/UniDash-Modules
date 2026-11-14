@@ -1,0 +1,10 @@
+#!/bin/sh
+# Follows every running container's logs through the Docker or Podman API, with the follower built into
+# unidash (see "unidash docker-logs"). It keeps each container's last time in $UNIDASH_STATE, so a
+# restart doesn't repeat lines.
+set -eu
+set --
+[ -z "${UNIDASH_STATE:-}" ] || set -- "$@" -state "$UNIDASH_STATE"
+[ -z "${SETTING_SOCKET:-}" ] || set -- "$@" -socket "$SETTING_SOCKET"
+[ -z "${SETTING_SINCE:-}" ] || set -- "$@" -since "$SETTING_SINCE"
+exec "$UNIDASH_BIN" docker-logs "$@"

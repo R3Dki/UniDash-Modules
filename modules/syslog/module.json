@@ -1,0 +1,14 @@
+{
+  "name": "Syslog",
+  "version": "1.0.0",
+  "description": "Receives syslog (RFC 5424 and BSD/RFC 3164) over UDP and TCP from routers, NAS, switches, firewalls and servers, into the log store. It has no password: limit who can send with a firewall or the listen address.",
+  "capabilities": ["network"],
+  "runs": ["server"],
+  "keep": 500,
+  "size": [6, 4],
+  "settings": [
+    { "key": "listen", "label": "Listen on", "hint": "Default :5514, UDP and TCP. 192.168.1.10:5514 listens on one network only" },
+    { "key": "labels", "label": "Labels", "hint": "Default host,app,facility. Others become fields" }
+  ],
+  "logs": { "labels": { "host": "", "app": "", "facility": "" } }
+}

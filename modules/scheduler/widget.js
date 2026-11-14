@@ -1,5 +1,5 @@
 // The scheduler's widget: each rule as a sentence with its state, when it runs next and how its last run went,
-// the history of runs, and the notices rules show. Admins add and change rules in an editor, which saves them as
+// the history of runs, the notices rules show, and the alerts of rules on log queries (each series firing or pending). Admins add and change rules in an editor, which saves them as
 // JSON in the source's rules setting; whoever may use the source's buttons can run a rule now, pause it or skip its
 // next run. The rule format is described at the top of UniDash's schedule.go.
 import * as ui from '/static/ui.js';
@@ -18,6 +18,10 @@ w-scheduler .rule .txt small { color: var(--muted); font-size: 12px; overflow-wr
 w-scheduler .rule .txt small.bad { color: var(--bad); }
 w-scheduler .rule .side { display: flex; align-items: center; gap: 4px; }
 w-scheduler .rule.off .txt b { color: var(--muted); }
+w-scheduler .alerts { display: grid; gap: 2px; font-size: 12px; }
+w-scheduler .alerts > span { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; min-width: 0; }
+w-scheduler .alerts code { overflow-wrap: anywhere; }
+w-scheduler .alerts .pending { opacity: .6; }
 dialog.modal.sched-editor { width: min(44rem, calc(100% - 2rem)); }
 .sched-editor .times { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .sched-editor .times > span { display: inline-flex; align-items: center; gap: 2px; }
@@ -29,6 +33,7 @@ dialog.modal.sched-editor { width: min(44rem, calc(100% - 2rem)); }
 .sched-editor .cond .check, .sched-editor .act .check { display: inline-flex; }
 .sched-editor .ui-row > .ui-field { flex: 1 1 9rem; min-width: 0; }
 .sched-editor textarea { min-height: 18rem; }
+.sched-editor .query textarea { min-height: 5rem; }
 `);
 
 // ---- small helpers
@@ -43,7 +48,11 @@ const tone = t => !t || t === 'info' ? 'accent' : t; // a notice's tone as a UI 
 const STATES = {
   waiting: ['Waiting', 'neutral'], watching: ['Watching', 'neutral'], met: ['Condition met', 'warn'], running: ['Running', 'accent'],
   paused: ['Paused', 'off'], disabled: ['Off', 'off'], done: ['Finished', 'off'], broken: ['Broken', 'bad'],
+  firing: ['Firing', 'bad'], pending: ['Pending', 'warn'],
 };
+// labels is a series' labels the way LogQL writes them: {unit="ssh.service"}.
+const labels = l => '{' + Object.entries(l || {}).sort(([a], [b]) => a < b ? -1 : 1).map(([k, v]) => `${k}=${JSON.stringify(v)}`).join(', ') + '}';
+const num = v => typeof v === 'number' ? +v.toPrecision(4) : v;
 
 // when is a time said the short way: today 23:30, tomorrow 07:00, Fri 07:00, 3 Mar 07:00.
 function when(t) {
@@ -138,8 +147,19 @@ export default class extends HTMLElement {
         r.name && r.sentence !== r.name && h('small', {}, r.sentence),
         times && h('small', {}, times),
         r.result && r.state !== 'running' && h('small', { class: r.ok ? null : 'bad' }, r.result),
-        r.problem && h('small', { class: 'bad' }, r.problem)),
+        r.problem && h('small', { class: 'bad' }, r.problem),
+        this.alerts(r)),
       h('div', { class: 'side' }, ui.badge(state, tone), items.length ? ui.menu('', items, { small: true, title: 'Rule actions' }) : null));
+  }
+
+  // alerts are a query rule's series that fire, then those that wait for "for" to pass, dimmed.
+  alerts(r) {
+    const list = (r.alerts || []).filter(a => a.state !== 'resolved');
+    if (!list.length) return null;
+    return h('div', { class: 'alerts' }, list.map(a => h('span', { class: a.state },
+      ui.indicator(a.state === 'firing' ? 'bad' : 'warn'),
+      h('code', {}, a.noData ? 'no data' : labels(a.labels)),
+      h('span', {}, `${a.noData ? '' : num(a.value) + ' · '}${a.state} since ${when(a.since)}`))));
   }
 
   menuItems(r) {
@@ -148,7 +168,7 @@ export default class extends HTMLElement {
       can('run') && { label: 'Run now', icon: 'play', onclick: () => this.control('run', r) },
       r.paused ? can('resume') && { label: 'Resume', icon: 'play', onclick: () => this.control('resume', r) }
         : can('pause') && { label: 'Pause', icon: 'pause', onclick: () => this.control('pause', r) },
-      can('skip') && (r.kind === 'data' ? { label: 'Skip the next time it fires', onclick: () => this.control('skip', r) }
+      can('skip') && (r.kind === 'data' || r.kind === 'query' ? { label: 'Skip the next time it fires', onclick: () => this.control('skip', r) }
         : { label: 'Skip the next run', disabled: !r.next || !!r.skip, onclick: () => this.control('skip', r) }),
       r.skip && can('resume') && { label: 'Undo the skip', onclick: () => this.control('resume', r) },
     ].filter(Boolean);
@@ -251,11 +271,12 @@ export default class extends HTMLElement {
 // ---- the editor
 
 const UNITS = [['minute', 'minutes'], ['hour', 'hours'], ['day', 'days'], ['week', 'weeks'], ['month', 'months'], ['year', 'years']];
-const MODES = [['once', 'One-off'], ['every', 'Repeat'], ['week', 'Weekly plan'], ['data', 'When data changes']];
+const MODES = [['once', 'One-off'], ['every', 'Repeat'], ['week', 'Weekly plan'], ['data', 'When data changes'], ['query', 'Query']];
+const OPS = [['>', 'is above'], ['>=', 'is at least'], ['<', 'is below'], ['<=', 'is at most'], ['==', 'is'], ['!=', 'is not'], ['', 'only no data']];
 const COMPARE = [['above', 'is above'], ['atLeast', 'is at least'], ['below', 'is below'], ['atMost', 'is at most'], ['between', 'is between'],
   ['is', 'is'], ['isNot', 'is not'], ['changed', 'changed']];
 const CONDS = [['value', 'A value'], ['stale', 'No data for a while'], ['time', 'A time of day'], ['days', 'Days of the week'], ['dates', 'Dates'], ['group', 'A group']];
-const modeOf = w => MODES.find(([m]) => w && m in w)?.[0];
+const modeOf = w => w && 'query' in w ? 'query' : MODES.find(([m]) => w && m in w)?.[0]; // a query's every is a time
 const condKind = c => c.all || c.any ? 'group' : CONDS.find(([k]) => k in c)?.[0];
 const duration = (value, cb, placeholder = 'like 30s, 15m, 2h or 1d') => ui.input(value || '', v => cb(v.trim()), { placeholder, live: true });
 
@@ -284,21 +305,27 @@ function editor(r, { feeds, self, json, title }, save) {
           every: { every: { n: 1, unit: 'day', at: ['08:00'], from: inDays(0) } },
           week: { week: { mon: ['07:00'] } },
           data: { data: '' },
+          query: { query: '', op: '>', value: 0, for: '5m' },
         }[m];
-        if (m === 'data') delete r.catchUp;
+        if (m === 'data' || m === 'query') delete r.catchUp;
         draw();
       }, { label: 'Kind of rule' }),
       h('section', {}, mode === 'once' ? onceForm(r.when, draw) : mode === 'every' ? everyForm(r.when.every, draw)
-        : mode === 'week' ? weekForm(r.when.week) : mode === 'data' ? dataForm(r.when, feeds, draw) : hint("This trigger isn't one the form knows: edit it as JSON.")),
-      h('h3', {}, mode === 'data' ? 'If (checked on each message)' : 'If (optional)'),
+        : mode === 'week' ? weekForm(r.when.week) : mode === 'data' ? dataForm(r.when, feeds, draw)
+        : mode === 'query' ? queryForm(r.when, draw) : hint("This trigger isn't one the form knows: edit it as JSON.")),
+      h('h3', {}, mode === 'data' ? 'If (checked on each message)' : mode === 'query' ? 'If (optional, checked when it fires)' : 'If (optional)'),
       condForm(r, { feeds, fields, redraw: draw }),
       h('h3', {}, 'Do'),
-      doForm(r.do ||= [], feeds.filter(f => f.id.startsWith('server/') && f.id !== self && f.manifest?.actions?.length), draw),
+      doForm(r.do ||= [], {
+        sources: feeds.filter(f => f.id.startsWith('server/') && f.id !== self && f.manifest?.actions?.some(a => !a.hidden)),
+        notifiers: feeds.filter(f => f.id.startsWith('server/') && f.module === 'notify'),
+        query: mode === 'query',
+      }, draw),
       h('h3', {}, 'Limits'),
       ui.row(
         ui.field('At most once every', duration(r.cooldown, v => set(r, 'cooldown', v), 'like 1h; empty: no limit')),
-        mode !== 'data' && ui.field('Make up a missed run within', duration(r.catchUp, v => set(r, 'catchUp', v), "like 1h; empty: don't"))),
-      mode !== 'data' && hint("Making up a run: when the scheduler wasn't running at the time, it runs once when it starts again, if that's within the time given."),
+        mode !== 'data' && mode !== 'query' && ui.field('Make up a missed run within', duration(r.catchUp, v => set(r, 'catchUp', v), "like 1h; empty: don't"))),
+      mode !== 'data' && mode !== 'query' && hint("Making up a run: when the scheduler wasn't running at the time, it runs once when it starts again, if that's within the time given."),
       ui.button('Edit as JSON', () => ((asJSON = true), draw()), { kind: 'ghost', small: true }),
     ].filter(Boolean));
   };
@@ -435,6 +462,37 @@ function dataForm(w, feeds, redraw) {
   ].filter(Boolean);
 }
 
+// queryForm edits an alert on a LogQL metric query: each series it returns fires on its own.
+function queryForm(w, redraw) {
+  const op = w.op || '';
+  const query = ui.field('Query', ui.textarea(w.query, v => (w.query = v.trim()), { mono: true, rows: 3, live: true, label: 'LogQL metric query',
+    placeholder: 'sum by (unit) (rate({module="logs"} | level="error" [5m]))' }),
+  'A metric query, run over the last 5 minutes. Each series it returns (each unit here) is an alert of its own, on its last value.');
+  query.classList.add('query');
+  return [
+    query,
+    ui.row(
+      ui.field('Fires when the value', ui.select(OPS, op, v => {
+        if (v) Object.assign(w, { op: v, value: w.value ?? 0 });
+        else {
+          delete w.op;
+          delete w.value;
+          delete w.for;
+          w.noData ||= '10m';
+        }
+        redraw();
+      }, { label: 'Comparison' })),
+      op && ui.field('Value', ui.input(w.value ?? '', v => (w.value = v ?? 0), { type: 'number', placeholder: 'number', live: true })),
+      op && ui.field('For', duration(w.for, v => set(w, 'for', v), 'like 5m; empty: at once'))),
+    ui.row(
+      ui.field('Checked every', duration(w.every, v => set(w, 'every', v), 'like 1m (the default); at least 15s')),
+      ui.field('Or no data for', duration(w.noData, v => set(w, 'noData', v), op ? "like 10m; empty: don't" : 'like 10m'))),
+    ui.field('Again while it fires, every', duration(w.again, v => set(w, 'again', v), "like 1h; empty: once until it's resolved")),
+    ui.checkbox('Also run the actions when it\'s resolved', !!w.resolved, v => set(w, 'resolved', v || null)),
+    hint('Pending while the value holds for less than "For", then firing; resolved once it no longer holds. No data fires when the query returns nothing for that long, like a feed gone silent: count it, like count_over_time({feed="desk/app"}[10m]).'),
+  ].filter(Boolean);
+}
+
 // condForm edits the rule's condition: a group (all or any) of rows, which can be groups themselves.
 function condForm(r, ctx) {
   if (!r.if) return ui.button('Add a condition', () => ((r.if = { all: [] }), ctx.redraw()), { icon: 'plus', small: true, kind: 'ghost' });
@@ -531,10 +589,10 @@ function valueRow(c, ctx) {
 }
 
 // doForm edits the actions, which run in order.
-function doForm(list, sources, redraw) {
+function doForm(list, ctx, redraw) {
   const add = step => () => (list.push(step), redraw());
   return ui.col(
-    ...list.map((s, i) => actionRow(list, i, sources, redraw)),
+    ...list.map((s, i) => actionRow(list, i, ctx, redraw)),
     !list.length && hint('Nothing yet: add what the rule does.'),
     ui.menu('Add an action', [
       { label: 'Press a button', icon: 'power', onclick: add({ press: '', button: '' }) },
@@ -543,7 +601,7 @@ function doForm(list, sources, redraw) {
     ], { icon: 'plus', small: true, kind: 'ghost' }));
 }
 
-function actionRow(list, i, sources, redraw) {
+function actionRow(list, i, { sources, notifiers, query }, redraw) {
   const s = list[i];
   const move = by => () => (list.splice(i + by, 0, list.splice(i, 1)[0]), redraw());
   const tools = ui.row({ gap: 2 },
@@ -556,7 +614,7 @@ function actionRow(list, i, sources, redraw) {
     const src = sources.find(f => f.id === s.press);
     const opts = sources.map(f => [f.id, `${f.label} (${f.id})`]);
     if (s.press && !src) opts.unshift([s.press, s.press]);
-    const buttons = (src?.manifest.actions || []).map(a => [a.name, a.label || a.name]);
+    const buttons = (src?.manifest.actions || []).filter(a => !a.hidden).map(a => [a.name, a.label || a.name]);
     if (s.button && !buttons.some(([n]) => n === s.button)) buttons.unshift([s.button, s.button]);
     parts = [
       ui.row(
@@ -574,8 +632,24 @@ function actionRow(list, i, sources, redraw) {
     parts = ui.field('For', duration(s.wait, v => (s.wait = v)));
   } else {
     label = 'Show a notice';
-    parts = ui.row(ui.field('Text', ui.input(s.notify, v => (s.notify = v), { placeholder: 'like Desk shut down', live: true })),
-      ui.field('Tone', ui.segmented([['info', 'Info'], ['good', 'Good'], ['warn', 'Warning'], ['bad', 'Bad']], s.tone || 'info', v => (s.tone = v), { label: 'Tone' })));
+    const to = [['', 'This widget'], ...notifiers.map(f => [f.id, `${f.label} (${f.id})`])];
+    if (s.send && !to.some(([id]) => id === s.send)) to.push([s.send, s.send]);
+    parts = [
+      ui.row(ui.field('Text', ui.input(s.notify, v => (s.notify = v), { placeholder: query ? 'like Errors on {{.labels.unit}}: {{.value}}/s' : 'like Desk shut down', live: true })),
+        ui.field('Tone', ui.segmented([['info', 'Info'], ['good', 'Good'], ['warn', 'Warning'], ['bad', 'Bad']], s.tone || 'info', v => (s.tone = v), { label: 'Tone' }))),
+      ui.row(
+        ui.field('Send to', ui.select(to, s.send || '', v => {
+          set(s, 'send', v);
+          if (!v) {
+            delete s.channels;
+            delete s.title;
+          }
+          redraw();
+        }, { label: 'Send to' }), notifiers.length ? null : 'Add a server source with the notify module to send to phones, mail or chat.'),
+        s.send && ui.field('Channels', ui.input(s.channels || '', v => set(s, 'channels', v.replace(/\s+/g, '')), { placeholder: 'like phone,mail; empty: its default', live: true })),
+        s.send && ui.field('Title', ui.input(s.title || '', v => set(s, 'title', v.trim()), { placeholder: "empty: the rule's name", live: true }))),
+      (query || /{{/.test(s.notify + (s.title || ''))) && hint('Text and title can use {{.labels.unit}} (any label), {{.value}} or {{printf "%.2f" .value}}, {{.rule}}, {{.state}} (firing or resolved) and {{.query}}.'),
+    ];
   }
   return h('div', { class: 'act' }, ui.spread(h('span', {}, `${i + 1}. ${label}`), tools), parts);
 }
@@ -588,6 +662,8 @@ function check(r) {
   if (mode === 'every' && !['minute', 'hour'].includes(w.every.unit) && !w.every.at?.length) return 'Add a time of day';
   if (mode === 'week' && !Object.values(w.week).some(t => t.length)) return 'Add a time on at least one day';
   if (mode === 'data' && !w.data) return 'Pick the feed to watch';
+  if (mode === 'query' && !w.query?.trim()) return 'Write the query';
+  if (mode === 'query' && !w.op && !w.noData) return 'Pick a comparison, or how long without data';
   const conds = c => !c ? [] : [c, ...(c.all || c.any || []).flatMap(conds), ...conds(c.not)];
   for (const c of conds(r.if)) {
     if ('value' in c && (!c.value.includes(' ') || !c.value.split(' ')[1])) return 'Pick a feed and a field for each value';

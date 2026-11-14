@@ -22,7 +22,7 @@ export default class extends HTMLElement {
   connectedCallback() {
     if (this.list) return;
     this.lines = [];
-    this.seen = new Set(); // journal cursors, so a reconnect doesn't repeat lines
+    this.seen = new Set(); // lines already shown, so a reconnect doesn't repeat them
     this.filter = h('input', { type: 'search', placeholder: 'Filter', 'aria-label': 'Filter log lines', oninput: () => this.draw() });
     this.host = h('select', { 'aria-label': 'Only this machine', hidden: true, onchange: () => this.draw() });
     this.src = h('select', { 'aria-label': 'Only this service', onchange: () => this.draw() });
@@ -32,19 +32,18 @@ export default class extends HTMLElement {
 
   push(d, feed) {
     this.connectedCallback();
-    const cursor = d.__CURSOR && feed + d.__CURSOR;
-    if (cursor) {
-      if (this.seen.has(cursor)) return;
-      this.seen.add(cursor);
-    }
-    let msg = d && typeof d === 'object' ? d.MESSAGE ?? JSON.stringify(d) : d;
-    if (Array.isArray(msg)) msg = new TextDecoder().decode(new Uint8Array(msg)); // journald sends non-UTF-8 text as bytes
+    // UniDash sends every line as { ts, line, level, labels, fields }.
+    const cursor = feed + d.ts + d.line;
+    if (this.seen.has(cursor)) return;
+    this.seen.add(cursor);
+    let msg = d.line ?? JSON.stringify(d);
+    if (/^\[[\d,]*\]$/.test(msg)) msg = new TextDecoder().decode(new Uint8Array(JSON.parse(msg))); // journald sends non-UTF-8 text as bytes
     this.lines.push({
       cursor,
       host: this.feed.startsWith('*/') ? feed.split('/')[0] : '',
-      time: d.__REALTIME_TIMESTAMP ? new Date(d.__REALTIME_TIMESTAMP / 1000) : new Date(),
-      pri: d.PRIORITY ?? 6,
-      src: d.SYSLOG_IDENTIFIER || d._SYSTEMD_UNIT || '',
+      time: d.ts ? new Date(d.ts) : new Date(),
+      pri: { critical: 2, error: 3, warn: 4, debug: 7, trace: 7 }[d.level] ?? 6,
+      src: d.labels?.identifier || d.labels?.unit || '',
       msg: String(msg),
     });
     if (this.lines.length > MAX) {

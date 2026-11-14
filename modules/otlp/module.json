@@ -1,0 +1,15 @@
+{
+  "name": "OpenTelemetry logs",
+  "version": "1.0.0",
+  "description": "Takes OpenTelemetry (OTLP/HTTP) logs, protobuf or JSON, from OpenTelemetry collectors and SDKs, on its own port, into the log store.",
+  "capabilities": ["network"],
+  "runs": ["server"],
+  "keep": 500,
+  "size": [6, 4],
+  "settings": [
+    { "key": "listen", "label": "Listen on", "hint": "Default :4318" },
+    { "key": "key", "label": "Push key", "hint": "Clients send it as a bearer token (Authorization: Bearer KEY) or a basic auth password. Empty: anyone who can reach the port can push", "secret": true },
+    { "key": "labels", "label": "Labels", "hint": "Default service_name,job,host,container,app,namespace,level: attributes with these names (dots as _) become labels; service.name is service_name, host.name host, container.name container, k8s.namespace.name namespace. Others become fields" }
+  ],
+  "logs": { "labels": { "service_name": "", "job": "", "host": "", "container": "", "app": "", "namespace": "" } }
+}

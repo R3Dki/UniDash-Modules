@@ -1,0 +1,339 @@
+#!/bin/sh
+# Notification channels. "run send" delivers ARG_TITLE, ARG_TEXT, ARG_SEVERITY and ARG_LINK to the channels named in
+# ARG_CHANNELS (else the default setting, else all), printing one result line per channel; "run test" sends a test to
+# every channel. Without an argument it reports the channels' names and types (never their URLs) and the last results.
+set -fu
+
+nl='
+'
+tab=$(printf '\t')
+cr=$(printf '\r')
+state=${UNIDASH_STATE:-}
+
+# json prints $1 as a JSON string. Byte by byte, so it's the same in every awk (no gsub escaping rules); UTF-8
+# passes through as it is.
+json() {
+	printf '%s' "$1" | LC_ALL=C awk '
+		BEGIN { for (i = 1; i < 128; i++) ord[sprintf("%c", i)] = i; printf "\"" }
+		NR > 1 { printf "\\n" }
+		{
+			n = length($0)
+			for (i = 1; i <= n; i++) {
+				c = substr($0, i, 1)
+				if (c == "\\" || c == "\"") printf "\\%s", c
+				else if (!(c in ord) || ord[c] >= 32) printf "%s", c
+				else if (c == "\t") printf "\\t"
+				else printf "\\u%04x", ord[c]
+			}
+		}
+		END { printf "\"" }'
+}
+
+# urldecode turns %XX back into bytes (a + stays a +: it's common in email addresses).
+urldecode() {
+	printf '%s\n' "$1" | LC_ALL=C awk '
+		BEGIN { for (i = 1; i < 256; i++) hex[sprintf("%02x", i)] = sprintf("%c", i) }
+		{
+			s = $0; out = ""
+			while ((p = index(s, "%")) > 0) {
+				h = tolower(substr(s, p + 1, 2))
+				if (h in hex) { out = out substr(s, 1, p - 1) hex[h]; s = substr(s, p + 3) }
+				else { out = out substr(s, 1, p); s = substr(s, p + 1) }
+			}
+			printf "%s", out s
+		}'
+}
+
+# qencode makes $1 a mail header value: as it is when it's short printable ASCII, else RFC 2047 =?UTF-8?Q?…?= words
+# on folded lines, each ending on a whole character.
+qencode() {
+	printf '%s' "$1" | LC_ALL=C awk '
+		BEGIN { for (i = 1; i < 256; i++) ord[sprintf("%c", i)] = i }
+		{ s = s (NR > 1 ? " " : "") $0 }
+		END {
+			n = length(s); plain = n <= 70 && index(s, "=?") == 0
+			for (i = 1; i <= n && plain; i++) { o = ord[substr(s, i, 1)]; plain = o >= 32 && o < 127 }
+			if (plain) { printf "%s", s; exit }
+			w = ""; out = ""
+			for (i = 1; i <= n; i++) {
+				c = substr(s, i, 1); o = ord[c]
+				if (length(w) >= 45 && (o < 128 || o >= 192)) { out = out (out == "" ? "" : "\n ") "=?UTF-8?Q?" w "?="; w = "" }
+				if (c ~ /[A-Za-z0-9!*+\/-]/) w = w c
+				else if (c == " ") w = w "_"
+				else w = w sprintf("=%02X", o)
+			}
+			printf "%s", out (out == "" ? "" : "\n ") "=?UTF-8?Q?" w "?="
+		}'
+}
+
+# redact replaces the channel's secrets ($secrets, one per line) in its input with ***.
+redact() {
+	S=$secrets LC_ALL=C awk 'BEGIN { n = split(ENVIRON["S"], s, "\n") }
+		{
+			l = $0
+			for (i = 1; i <= n; i++) if (length(s[i]) > 3) while ((p = index(l, s[i])) > 0) l = substr(l, 1, p - 1) "***" substr(l, p + length(s[i]))
+			print l
+		}'
+}
+
+oneline() { printf '%s' "$1" | tr '\r\n\t' '   '; }
+
+# add appends an option to the curl config in $c, quoted the way curl's config files want.
+add() { c="$c$1 = \"$(printf '%s' "$2" | sed 's/[\\"]/\\&/g')\"$nl"; }
+
+mailok() {
+	case $1 in *@*) ;; *) return 1 ;; esac
+	case $1 in *[!A-Za-z0-9._+=@-]* | @* | *@) return 1 ;; esac
+}
+
+# parse reads one channel line, "[name:] url", into name, scheme and url; on a bad line it sets err and fails.
+parse() {
+	name= url=$1 err=
+	case $1 in *://*) ;; *) err="not a channel URL: write it like ntfy://ntfy.sh/topic"; return 1 ;; esac
+	case ${1%%://*} in
+	*:*)
+		name=${1%%:*} url=${1#*:}
+		name=${name%"${name##*[![:space:]]}"}
+		url=${url#"${url%%[![:space:]]*}"} ;;
+	esac
+	case $name in *[!A-Za-z0-9_.-]*) name= err="a name can only have letters, digits, -, _ and ."; return 1 ;; esac
+	scheme=${url%%://*}
+	case $scheme in
+	ntfy | ntfy+http | telegram | discord | slack | gotify | gotify+http | smtp | smtps | smtp+plain | webhook | webhook+http) ;;
+	*[!a-z+]*) err="unknown channel type"; return 1 ;;
+	*) err="unknown channel type: $scheme"; return 1 ;;
+	esac
+	case $url in *[[:space:][:cntrl:]'"\<>']*) err="spaces, quotes, < > and backslashes must be percent-encoded"; return 1 ;; esac
+	name=${name:-${scheme%%+*}}
+}
+
+# each calls $1 for every good channel line, with n (its line number), name, scheme and url set, and $2 for every bad
+# one, with n, err and maybe name set.
+each() {
+	n=0 seen=' '
+	while read -r line; do
+		n=$((n + 1))
+		case $line in '' | '#'*) continue ;; esac
+		if parse "$line"; then
+			case $seen in *" $name "*) name=$name-$n ;; esac
+			seen="$seen$name "
+			"$1"
+		else
+			"$2"
+		fi
+	done <<- EOF
+		$(printf '%s' "${SETTING_CHANNELS:-}" | tr -d '\r')
+	EOF
+}
+
+# deliver sends the message to one channel (in a subshell of its own) and writes "ok|fail<tab>detail" to $tmp/$n.
+deliver() {
+	res=$tmp/$n
+	fail() { printf 'fail\t%s\n' "$1" > "$res"; exit 0; }
+	rest=${url#*://} query= path= userinfo= user= pass=
+	case $rest in *\?*) query=${rest#*\?} rest=${rest%%\?*} ;; esac
+	all=$rest
+	case $rest in */*) path=${rest#*/} rest=${rest%%/*} ;; esac
+	host=$rest
+	case $rest in *@*) userinfo=${rest%@*} host=${rest##*@} ;; esac
+	case $userinfo in
+	*:*) user=$(urldecode "${userinfo%%:*}") pass=$(urldecode "${userinfo#*:}") ;;
+	?*) user=$(urldecode "$userinfo") ;;
+	esac
+	secrets="$url$nl$all$nl$userinfo$nl$pass$nl$path$nl$query"
+	case $user$pass in *"$nl"* | *"$cr"*) fail "the user or password has a line break" ;; esac
+	proto=https
+	case $scheme in *+http) proto=http ;; esac
+	c=
+	post_json() { add header "Content-Type: application/json"; printf '%s' "$1" > "$res.in"; }
+	case $scheme in
+	ntfy*)
+		[ -n "$host" ] && [ -n "$path" ] || fail "write it like ntfy://ntfy.sh/topic"
+		add url "$proto://$host/$path"
+		[ -z "$userinfo" ] || add user "$user:$pass"
+		add header "Title: $(oneline "$title")"
+		add header "Priority: $prio"
+		add header "Tags: $tag"
+		[ -z "$link" ] || add header "Click: $link"
+		add header "Content-Type: text/plain; charset=utf-8"
+		printf '%s' "${text:-$title}" > "$res.in" ;;
+	telegram)
+		token=${all%%@*} chat=${all#*@}
+		[ "$token" != "$all" ] && [ -n "$token" ] && [ -n "$chat" ] || fail "write it like telegram://123456:ABC-token@chat-id"
+		case $token in *[!A-Za-z0-9:_-]*) fail "the bot token isn't valid" ;; esac
+		add url "https://api.telegram.org/bot$token/sendMessage"
+		post_json "{\"chat_id\":$(json "$chat"),\"text\":$(json "$msg")}" ;;
+	discord)
+		[ -n "$host" ] && [ -n "$path" ] || fail "write it like discord://<webhook id>/<token>"
+		add url "https://discord.com/api/webhooks/$host/$path"
+		# Messages often quote logs: no @everyone or other mentions from them.
+		post_json "{\"content\":$(json "$msg"),\"allowed_mentions\":{\"parse\":[]}}" ;;
+	slack)
+		[ -n "$path" ] || fail "write it like slack://T000/B000/XXXX"
+		add url "https://hooks.slack.com/services/$all"
+		post_json "{\"text\":$(json "$(printf '%s' "$msg" | sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g')")}" ;;
+	gotify*)
+		[ -n "$host" ] && [ -n "$path" ] || fail "write it like gotify://gotify.example.com/<app token>"
+		base=$host
+		case $path in */*) base=$host/${path%/*} ;; esac
+		add url "$proto://$base/message"
+		add header "X-Gotify-Key: ${path##*/}"
+		post_json "{\"title\":$(json "$title"),\"message\":$(json "${text:-$title}${link:+$nl$link}"),\"priority\":$gprio}" ;;
+	webhook*)
+		[ -n "$host" ] || fail "write it like webhook://example.com/path"
+		add url "$proto://$host/$path${query:+?$query}"
+		[ -z "$userinfo" ] || add user "$user:$pass"
+		post_json "{\"title\":$(json "$title"),\"text\":$(json "$text"),\"severity\":\"$severity\",\"link\":$(json "$link"),\"source\":\"UniDash\",\"time\":\"$now\"}" ;;
+	smtp*)
+		from= to=
+		IFS='&'
+		for kv in $query; do
+			case $kv in from=*) from=$(urldecode "${kv#from=}") ;; to=*) to=$(urldecode "${kv#to=}") ;; esac
+		done
+		IFS=" $tab$nl"
+		case $user in *@*) from=${from:-$user} ;; esac
+		to=${to:-$from}
+		secrets="$secrets$nl$from$nl$to"
+		mailok "$from" || fail "add the sender's address, like ?from=you@example.com"
+		port=587
+		case $scheme in smtps) port=465 ;; smtp+plain) port=25 ;; esac
+		case $host in '') fail "write it like smtp://user:pass@smtp.example.com/?from=a@b&to=c@d" ;; *]) host=$host:$port ;; *:*) ;; *) host=$host:$port ;; esac
+		if [ "$scheme" = smtps ]; then add url "smtps://$host"; else add url "smtp://$host"; fi
+		[ "$scheme" != smtp ] || c="${c}ssl-reqd$nl" # STARTTLS or nothing: never the password in the clear
+		[ -z "$userinfo" ] || add user "$user:$pass"
+		add mail-from "$from"
+		rcpts=
+		IFS=,
+		for r in $to; do
+			mailok "$r" || fail "a ?to= address isn't valid"
+			add mail-rcpt "$r"
+			rcpts="$rcpts${rcpts:+, }$r"
+		done
+		IFS=" $tab$nl"
+		# shortcut: body lines aren't wrapped at 998 bytes (texts from the API are at most 1024); fine for real servers so far.
+		{
+			printf 'From: UniDash <%s>\nTo: %s\nSubject: %s\n' "$from" "$rcpts" "$(qencode "$mark$title")"
+			printf 'Date: %s\n' "$(LC_ALL=C date -u '+%a, %d %b %Y %H:%M:%S +0000')"
+			printf 'MIME-Version: 1.0\nContent-Type: text/plain; charset=utf-8\nContent-Transfer-Encoding: 8bit\n\n'
+			printf '%s\n' "${text:-$title}${link:+$nl$nl$link}" | tr -d '\r'
+		} > "$res.in"
+		c="${c}crlf$nl" # curl turns the LFs into CRLFs and escapes lines that start with a dot
+		add upload-file "$res.in" ;;
+	esac
+	case $scheme in smtp*) ;; *) add data-binary "@$res.in" ;; esac
+
+	# The config, with the URL and credentials, goes in on stdin: a command line can be read by any local user.
+	printf '%s' "$c" | curl -sS --connect-timeout 10 --max-time 40 -K - -o "$res.out" -w '%{response_code}' > "$res.code" 2> "$res.err"
+	rc=$?
+	if [ "$rc" != 0 ]; then
+		e=$(sed -n '1s/^curl: //p' "$res.err" | redact)
+		fail "${e:-curl failed ($rc)}"
+	fi
+	code=$(cat "$res.code")
+	case $code in
+	2??) printf 'ok\tsent\n' > "$res" ;;
+	*) fail "HTTP $code: $(tr '\r\n\t' '   ' < "$res.out" 2> /dev/null | cut -c1-200 | redact)" ;;
+	esac
+}
+
+picked() {
+	[ -z "$want" ] && return
+	case " $want " in *" $1 "*) ;; *) return 1 ;; esac
+}
+
+on_channel() {
+	picked "$name" || return 0
+	order="$order$n $name$nl"
+	(deliver) &
+}
+
+on_bad() {
+	label=${name:-line $n}
+	picked "$label" || return 0
+	order="$order$n $label$nl"
+	printf 'fail\t%s\n' "$err" > "$tmp/$n"
+}
+
+# send delivers title, text, severity and link to the channels named in $1 (all when empty).
+send() {
+	[ -n "$title$text" ] || { echo "nothing to send: give a title or a text" >&2; exit 2; }
+	title=${title:-UniDash}
+	case $severity in
+	'' | info) severity=info prio=3 gprio=4 tag=information_source mark= ;;
+	warning) prio=4 gprio=7 tag=warning mark='⚠️ ' ;;
+	critical) prio=5 gprio=10 tag=rotating_light mark='🚨 ' ;;
+	*) echo "severity must be info, warning or critical" >&2; exit 2 ;;
+	esac
+	case $link in
+	'') ;;
+	http://* | https://*) case $link in *[[:space:][:cntrl:]]*) echo "the link can't have spaces" >&2; exit 2 ;; esac ;;
+	*) echo "the link must start with http:// or https://" >&2; exit 2 ;;
+	esac
+	msg=$mark$title${text:+$nl$text}${link:+$nl$link}
+	now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+	want=$(printf '%s' "$1" | tr ',\t' '  ')
+	tmp=$(mktemp -d) || exit 1
+	trap 'rm -rf "$tmp"' EXIT
+	trap 'exit 1' INT TERM
+	order=
+	each on_channel on_bad
+	wait
+	[ -n "$order$want" ] || { echo "no channels yet: add them in this source's settings" >&2; exit 1; }
+
+	ok=0 results=
+	while read -r n label; do
+		[ -n "$n" ] || continue
+		st=fail detail="no answer in time"
+		[ ! -f "$tmp/$n" ] || IFS=$tab read -r st detail < "$tmp/$n"
+		if [ "$st" = ok ]; then
+			ok=$((ok + 1)) okjson=true
+			printf '%s: %s\n' "$label" "$detail"
+		else
+			okjson=false
+			printf '%s: failed: %s\n' "$label" "$detail"
+		fi
+		results="$results${results:+,}{\"channel\":$(json "$label"),\"ok\":$okjson,\"detail\":$(json "$detail")}"
+	done <<- EOF
+		$order
+	EOF
+	for w in $want; do
+		case $nl$order in *" $w$nl"*) continue ;; esac
+		printf '%s: failed: no such channel\n' "$w"
+		results="$results${results:+,}{\"channel\":$(json "$w"),\"ok\":false,\"detail\":\"no such channel\"}"
+	done
+
+	if [ -n "$state" ] && [ -d "$state" ]; then
+		printf '{"time":"%s","title":%s,"results":[%s]}\n' "$now" "$(json "$title")" "$results" > "$state/.last.$$" &&
+			mv -f "$state/.last.$$" "$state/last.json"
+	fi
+	[ "$ok" -gt 0 ]
+}
+
+case ${1:-} in
+send)
+	title=${ARG_TITLE:-} text=${ARG_TEXT:-} severity=${ARG_SEVERITY:-} link=${ARG_LINK:-}
+	send "${ARG_CHANNELS:-${SETTING_DEFAULT:-}}"
+	exit ;;
+test)
+	title="UniDash test notification" text="If you can read this, this channel works." severity=info link=
+	send ""
+	exit ;;
+'') ;;
+*) echo "unknown action: $1" >&2; exit 2 ;;
+esac
+
+# The widget's status: the channels, any bad lines, and the last results, again whenever a send changes them.
+list= errs=
+listed() { list="$list${list:+,}{\"name\":\"$name\",\"type\":\"${scheme%%+*}\"}"; }
+noted() { errs="$errs${errs:+,}$(json "line $n: $err")"; }
+each listed noted
+last=none
+while :; do
+	now=
+	[ -z "$state" ] || now=$(cat "$state/last.json" 2> /dev/null)
+	if [ "$now" != "$last" ]; then
+		last=$now
+		printf '{"channels":[%s],"errors":[%s],"last":%s}\n' "$list" "$errs" "${now:-null}"
+	fi
+	sleep 3
+done

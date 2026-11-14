@@ -1,0 +1,5 @@
+#!/bin/sh
+# Listens on its own port and prints what it receives as log lines (unidash receive loki).
+# The push key reaches unidash as $SETTING_KEY, so it never shows in the process list.
+set -eu
+exec "$UNIDASH_BIN" receive loki ${SETTING_LISTEN:+-listen="$SETTING_LISTEN"} ${SETTING_LABELS:+-labels="$SETTING_LABELS"}

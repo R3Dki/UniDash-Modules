@@ -1,0 +1,4 @@
+#!/bin/sh
+# Listens on its own port and prints what it receives as log lines (unidash receive syslog).
+set -eu
+exec "$UNIDASH_BIN" receive syslog ${SETTING_LISTEN:+-listen="$SETTING_LISTEN"} ${SETTING_LABELS:+-labels="$SETTING_LABELS"}

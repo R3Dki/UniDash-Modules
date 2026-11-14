@@ -1,0 +1,17 @@
+{
+  "name": "Files",
+  "version": "1.0.0",
+  "description": "Follows log files into the log store: every file matching your patterns, new ones as they appear, through rotation, joining multi-line entries like stack traces, and carrying on where it stopped after a restart.",
+  "capabilities": ["read"],
+  "keep": 500,
+  "size": [6, 4],
+  "settings": [
+    { "key": "paths", "label": "Files", "lines": true, "required": true,
+      "hint": "One pattern per line, like /var/log/*.log or /srv/app/**/*.log (** is any number of folders). UniDash needs permission to read them." },
+    { "key": "multiline", "label": "Entry start pattern",
+      "hint": "Optional regular expression for entries over several lines: a line matching it starts an entry, other lines join the one before. For stack traces after dated lines: ^\\d{4}-\\d\\d-\\d\\d" },
+    { "key": "from", "label": "Files found the first time start at", "options": ["end", "start"],
+      "hint": "end: only lines written from now on. start: everything already in them. Files it has seen before always carry on where they stopped." }
+  ],
+  "logs": { "labels": { "file": "" } }
+}

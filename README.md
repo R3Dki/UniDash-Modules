@@ -6,20 +6,34 @@ Modules for [UniDash](http://192.168.1.51:3000/tony/UniDash). Each folder in `mo
 
 ```
 modules/
+  docker/      Docker and Podman container logs
+  files/       log files, through rotation, with multi-line entries
   logs/        the systemd journal
+  loki/        logs pushed with Loki's API (Promtail, Alloy, Fluent Bit, Vector, Docker's Loki driver)
+  notify/      notifications: ntfy, Telegram, email, Discord, Slack, Gotify, webhooks
+  otlp/        OpenTelemetry logs over HTTP
   power/       Wake-on-LAN, shut down and restart
-  scheduler/   rules that press buttons: once, on a schedule, on a weekly plan or when data changes
+  scheduler/   rules that press buttons and alert on log queries: once, on a schedule, on a weekly plan or when data changes
+  syslog/      syslog from routers, NAS boxes, firewalls (RFC 5424 and BSD, UDP and TCP)
   system/      CPU, memory, disk, load, uptime and temperatures
   weather/     current weather and a 5-day forecast
 ```
 
 | Module | Runs on | Can | Needs |
 |---|---|---|---|
+| `docker` | server and agents | read | a Docker or Podman socket |
+| `files` | server and agents | read | |
 | `logs` | server and agents | read | `journalctl` |
+| `loki` | server | network | |
+| `notify` | server | network | `curl` |
+| `otlp` | server | network | |
 | `power` | server and agents | power, network | |
 | `scheduler` | server | control | |
+| `syslog` | server | network | |
 | `system` | server and agents | read | `awk`, `df` |
 | `weather` | server and agents | network | `curl` |
+
+The log modules (`docker`, `files`, `logs`, `loki`, `otlp`, `syslog`) send their lines to UniDash's log store, to search with LogQL in *Explore logs*; each folder's README.md says how to set it up.
 
 ## Installing
 
@@ -86,7 +100,7 @@ The rules engine is built into UniDash (`unidash schedule`); this module runs it
 ## System, logs and weather
 
 - **system** reads `/proc` and `/sys` directly (every 2 seconds, or *Seconds between updates*). It has two widgets: *Overview* (meters that zoom with their card) and *CPU and memory* (a live chart that fills its card, starting from the last ten minutes of history). For temperatures it keeps the hottest sensor of each kind, by driver: `temps.cpu`, `temps.gpu` and `temps.disk`. Machines without sensors leave them empty.
-- **logs** follows the systemd journal, optionally of one service (*Only this systemd unit*). A widget can show one machine or all of them, filtered by service and text. UniDash puts its users in the `systemd-journal` group so they can read the whole journal.
+- **logs** follows the systemd journal, optionally of one service (*Only this systemd unit*), into UniDash's log store, labeled by unit and program, with the journal's levels. It remembers where it stopped, so restarts neither repeat nor miss entries, and while the server is away the agent keeps the lines on disk. A widget can show one machine or all of them, filtered by service and text. UniDash puts its users in the `systemd-journal` group so they can read the whole journal. It's a complete example of a log module (`"logs"` in `module.json`).
 - **weather** asks Open-Meteo, with no account or key: set a city, or a latitude and longitude, and the units.
 
 All of them declare a table, so UniDash saves their history and charts their numbers.

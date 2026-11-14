@@ -1,0 +1,15 @@
+{
+  "name": "Loki receiver",
+  "version": "1.0.0",
+  "description": "Takes logs pushed in Loki's format (JSON, or protobuf with snappy) from Promtail, Grafana Alloy, Fluent Bit, Vector or Docker's Loki driver, on its own port, into the log store.",
+  "capabilities": ["network"],
+  "runs": ["server"],
+  "keep": 500,
+  "size": [6, 4],
+  "settings": [
+    { "key": "listen", "label": "Listen on", "hint": "Default :3100" },
+    { "key": "key", "label": "Push key", "hint": "Clients send it as the basic auth password (any user name) or as a bearer token. Empty: anyone who can reach the port can push", "secret": true },
+    { "key": "labels", "label": "Labels", "hint": "Default service_name,job,host,container,app,namespace,level. Other labels become fields" }
+  ],
+  "logs": { "labels": { "service_name": "", "job": "", "host": "", "container": "", "app": "", "namespace": "" } }
+}

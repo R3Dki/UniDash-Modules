@@ -1,0 +1,15 @@
+{
+  "name": "Docker",
+  "version": "1.0.0",
+  "description": "Follows the logs of every running Docker or Podman container into the log store, labeled by container, image and compose project, picking up containers as they start and carrying on where it stopped after a restart.",
+  "capabilities": ["read"],
+  "keep": 500,
+  "size": [6, 4],
+  "settings": [
+    { "key": "socket", "label": "API socket",
+      "hint": "Empty finds it: /var/run/docker.sock, then Podman's ($XDG_RUNTIME_DIR/podman/podman.sock, /run/podman/podman.sock). UniDash needs permission to use it." },
+    { "key": "since", "label": "Past logs to take the first time",
+      "hint": "Like 30m or 24h. Empty: containers it hasn't seen before start from now; ones it has seen carry on where they stopped." }
+  ],
+  "logs": { "labels": { "container": "", "image": "", "compose_project": "", "compose_service": "", "stream": "" } }
+}

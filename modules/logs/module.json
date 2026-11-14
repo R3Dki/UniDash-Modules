@@ -1,19 +1,20 @@
 {
   "name": "Logs",
-  "version": "1.0.0",
-  "description": "Streams the systemd journal. A widget can show one machine, or all machines together.",
+  "version": "2.0.0",
+  "description": "Streams the systemd journal into the log store, remembering where it stopped. A widget can show one machine, or all machines together.",
   "capabilities": ["read"],
   "requires": ["journalctl"],
   "keep": 500,
   "size": [6, 4],
   "settings": [
     { "key": "unit", "label": "Only this systemd unit", "hint": "Empty for everything" },
-    { "key": "lines", "label": "Past entries to show at start", "hint": "Default 100" }
+    { "key": "lines", "label": "Past entries to show the first time", "hint": "Default 100. After that it carries on from where it stopped." }
   ],
-  "table": {
-    "MESSAGE": "text",
-    "PRIORITY": "text",
-    "SYSLOG_IDENTIFIER": "text",
-    "_SYSTEMD_UNIT": "text"
+  "logs": {
+    "line": "MESSAGE",
+    "level": "PRIORITY",
+    "time": "__REALTIME_TIMESTAMP",
+    "labels": { "unit": "_SYSTEMD_UNIT", "identifier": "SYSLOG_IDENTIFIER" },
+    "fields": ["_PID"]
   }
 }
