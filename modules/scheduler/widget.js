@@ -252,15 +252,9 @@ export default class extends HTMLElement {
     return run.length && admin.length ? [...run, '-', ...admin] : [...run, ...admin];
   }
 
-  // control runs one of the module's actions for a rule; the running engine answers.
-  async control(cmd, r) {
-    try {
-      const out = await api(`/feeds/${this.feed}/actions/${cmd}`, { method: 'POST', body: { args: { rule: r.id } } });
-      ui.toast(String(out).trim() || 'Done', { tone: 'good' });
-    } catch (e) {
-      ui.toast(e.message.replace(/^exit status \d+: /, ''), { tone: 'bad' });
-    }
-  }
+  // control runs one of the module's actions for a rule; the running engine answers. It goes through the
+  // dashboard (this.act), so guests may use it where the dashboard's buttons are open to them; it shows the answer.
+  control(cmd, r) { return this.act(cmd, { rule: r.id }); }
 
   // load reads the saved rules from the source's settings, as a list to change and save back.
   async load() {

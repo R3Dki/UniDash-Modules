@@ -50,7 +50,7 @@ Its options, in the card's *Edit* dialog:
 
 With `"send": "route"`, it goes through the routes instead (below), which choose the source and channels.
 
-The text, the title and press `args` are Go templates with `.labels` (a map, so `{{.labels.unit}}`; a missing label is empty), `.value`, `.rule` (its name), `.state` (`firing` or `resolved`; empty for rules that aren't query rules), `.query` and `.noData`. What they give is put on one line, up to 1024 characters.
+The text, the title and press `args` are Go templates with `.labels` (a map, so `{{.labels.unit}}`; a missing label is empty), `.value`, `.rule` (its name), `.state` (`firing` or `resolved`; empty for rules that aren't query rules), `.query` and `.noData`. The title they give is put on one line, up to 1024 characters; the text and args keep their line breaks (spaces around them go), up to 4096 characters.
 
 ## Routes
 
@@ -65,7 +65,7 @@ A notice sent `"through the routes"` goes to the first route whose `match` fits,
 
 Routes, silences and quiet hours match labels: the alert's series labels, plus `rule` (the rule's id) and `severity` (from the step's tone: `critical`, `warning` or `info`). Each matcher is `"value"` (or `"=value"`), `"!=value"`, `"=~regexp"` or `"!~regexp"`. As in LogQL, a regexp must match the whole value, and a missing label counts as empty.
 
-- **Grouping**: `groupBy` or `groupWait` turn it on. Notices with the same `groupBy` labels go out together `groupWait` (default 30s) after the first, as one notification. Without `groupBy`, a route has one group. The title is "3 alerts: <titles>", the text lists each one, joined by " · " (actions take one line), and the severity is the highest. Once a group has gone out, later ones wait for the next batch, `groupInterval` (default 5m) after.
+- **Grouping**: `groupBy` or `groupWait` turn it on. Notices with the same `groupBy` labels go out together `groupWait` (default 30s) after the first, as one notification. Without `groupBy`, a route has one group. The title is "3 alerts: <titles>", the text lists each one on its own line, and the severity is the highest. Once a group has gone out, later ones wait for the next batch, `groupInterval` (default 5m) after.
 - **Repeat**: `repeat` sends a firing alert again that often while it fires, titled "(still firing)". A rule's own `again` still runs its other actions, but doesn't send through that route.
 
 ## Silences
