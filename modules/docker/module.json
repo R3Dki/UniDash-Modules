@@ -7,7 +7,7 @@
   "size": [6, 4],
   "settings": [
     { "key": "socket", "label": "API socket",
-      "hint": "Empty finds it: /var/run/docker.sock, then Podman's ($XDG_RUNTIME_DIR/podman/podman.sock, /run/podman/podman.sock). UniDash needs permission to use it." },
+      "hint": "A path or unix://path. Empty finds it: /var/run/docker.sock, then rootless Docker's, Docker Desktop's (~/.docker/run, ~/.docker/desktop) and Podman's. UniDash needs permission to use it." },
     { "key": "since", "label": "Past logs to take the first time",
       "hint": "Like 30m or 24h. Empty: containers it hasn't seen before start from now; ones it has seen carry on where they stopped." }
   ],

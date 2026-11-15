@@ -11,10 +11,16 @@ driver can send to UniDash's log store. Add it under *Server settings → Server
   `-tls-cert` and `-tls-key` when run by hand; otherwise put it behind a reverse proxy.
 - Labels: `service_name`, `job`, `host`, `container`, `app` and `namespace` stay labels; other stream labels and
   structured metadata become fields, and a `level` or `detected_level` label becomes the line's level.
+- Lines may come out of order. A batch sent again (after a timeout or an error) doesn't double lines: as in Loki, a
+  line with the same time, text and fields in a stream is kept once.
 
 ## Pointing things at it
 
-Replace `192.168.1.10` with the UniDash server's address and `KEY` with the push key.
+Replace `192.168.1.10` with the UniDash server's address and `KEY` with the push key. A shipper in a container on
+the same machine reaches it as `host.docker.internal`: Docker Desktop passes that on even to `127.0.0.1`, while
+Docker Engine on Linux needs `--add-host=host.docker.internal:host-gateway` (Compose:
+`extra_hosts: ["host.docker.internal:host-gateway"]`), which is the bridge's address (`172.17.0.1`), so the
+receiver must listen there or on all addresses (the default `:3100`), not on `127.0.0.1`.
 
 Promtail:
 
@@ -24,7 +30,7 @@ clients:
     basic_auth: { username: unidash, password: KEY }
 ```
 
-Grafana Alloy:
+Grafana Alloy (or `bearer_token = "KEY"` in place of `basic_auth`):
 
 ```
 loki.write "unidash" {

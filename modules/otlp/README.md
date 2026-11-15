@@ -3,8 +3,8 @@
 Takes OpenTelemetry logs over OTLP/HTTP from collectors and SDKs into UniDash's log store. Add it under
 *Server settings → Server sources*. It runs `unidash receive otlp`.
 
-- `POST /v1/logs` on `:4318` by default, protobuf or JSON, optionally gzipped. Not gRPC (port 4317): set
-  exporters to `http/protobuf`.
+- `POST /v1/logs` on `:4318` by default, protobuf or JSON, gzipped (exporters' default), snappy or plain; not
+  zstd or deflate. Not gRPC (port 4317): set exporters to `http/protobuf`.
 - **Push key**: when set, clients send `Authorization: Bearer KEY` (or basic auth with the key as password).
   Without one, anyone who can reach the port can push. TLS is there with `-tls-cert` and `-tls-key` when run by
   hand; otherwise put it behind a reverse proxy.
@@ -12,13 +12,19 @@ Takes OpenTelemetry logs over OTLP/HTTP from collectors and SDKs into UniDash's 
   `observedTimeUnixNano`, the time; the severity the level. `service.name` becomes the label `service_name`,
   `host.name` `host`, `container.name` `container`, `k8s.namespace.name` `namespace`, and any attribute named in
   *Labels* (dots as `_`) a label too. Every other resource, scope and log attribute is a field (nested ones as
-  `a.b`), and trace and span ids are the fields `trace_id` and `span_id`.
+  `a.b`), and so are the scope's name and version (`scope_name`, `scope_version`) and the trace and span ids
+  (`trace_id`, `span_id`).
 
 ## Pointing things at it
 
-Replace `192.168.1.10` with the UniDash server's address and `KEY` with the push key.
+Replace `192.168.1.10` with the UniDash server's address and `KEY` with the push key. A collector in a container on
+the same machine reaches it as `host.docker.internal`: Docker Desktop passes that on even to `127.0.0.1`, while
+Docker Engine on Linux needs `--add-host=host.docker.internal:host-gateway` (Compose:
+`extra_hosts: ["host.docker.internal:host-gateway"]`), which is the bridge's address (`172.17.0.1`), so the
+receiver must listen there or on all addresses (the default `:4318`), not on `127.0.0.1`.
 
-OpenTelemetry Collector:
+OpenTelemetry Collector (`encoding: json` works too; for basic auth, use the `basicauth` extension's `client_auth`
+with the key as password):
 
 ```yaml
 exporters:
