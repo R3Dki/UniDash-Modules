@@ -87,6 +87,21 @@ function set(o, key, v) {
 }
 
 const me = api('/me').catch(() => ({}));
+
+// openIncident opens an incident on UniDash with a rule's alert (or the open one it's in already) and goes to its page.
+async function openIncident(feed, rule, name, labels, value, state) {
+  try {
+    const { id } = await api('/incidents', { method: 'POST', body: { alert: { source: feed.split('/')[1], rule, name: name.slice(0, 150), labels, value, state } } });
+    history.pushState(null, '', '/incidents/' + id);
+    dispatchEvent(new PopStateEvent('popstate'));
+  } catch (e) {
+    ui.toast(e.message, { tone: 'bad' });
+  }
+}
+
+// oncallChains are the escalation chains (UniDash's on-call), for an incident step to page; none without on-call.
+let chainList;
+const oncallChains = () => chainList ||= api('/oncall').then(v => (v.chains || []).map(c => c.name), () => []);
 const localTime = ms => { const d = new Date(ms); return `${isoDay(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 // matchText is label matchers the short way: unit=~nginx.*, severity=critical.
 const matchText = m => Object.entries(m || {}).map(([k, v]) => /^(=~|!~|!=|=)/.test(v) ? k + v : `${k}=${v}`).join(', ') || 'everything';
@@ -159,7 +174,7 @@ export default class extends HTMLElement {
       h('h3', {}, 'Routes'),
       hint('Notices sent “through the routes” go to the first route that matches, and on to the next ones while a route says so.'),
       ui.list(routes.map((rt, i) => ({
-        label: `${matchText(rt.match)} → ${rt.send}${rt.channels ? ` (${rt.channels})` : ''}`,
+        label: `${matchText(rt.match)} → ${rt.chain ? 'pages escalation chain ' + rt.chain : rt.send}${rt.channels ? ` (${rt.channels})` : ''}`,
         sub: [rt.continue && 'then the next ones too', (rt.groupBy || rt.groupWait) && `grouped${rt.groupBy?.length ? ' by ' + rt.groupBy.join(', ') : ''} after ${rt.groupWait || '30s'}, then at most every ${rt.groupInterval || '5m'}`,
           rt.repeat && `again every ${rt.repeat} while firing`].filter(Boolean).join(' · ') || null,
         value: tools([{ label: 'Edit', icon: 'pencil', onclick: () => this.editRoute(i) },
@@ -221,8 +236,11 @@ export default class extends HTMLElement {
       h('code', {}, a.noData ? 'no data' : labels(a.labels)),
       h('span', {}, `${a.noData ? '' : num(a.value) + ' · '}${a.state} since ${when(a.since)}`),
       a.silenced && ui.badge('silenced', 'off'), a.held && ui.badge('held', 'warn'),
-      this.admin && a.state === 'firing' && !a.silenced && ui.button('Silence', () => this.editSilence({ ...a.labels, rule: r.id }), { small: true, kind: 'ghost' }))));
+      this.admin && a.state === 'firing' && !a.silenced && ui.button('Silence', () => this.editSilence({ ...a.labels, rule: r.id }), { small: true, kind: 'ghost' }),
+      this.user && a.state === 'firing' && ui.button('Incident', () => this.incident(r, a), { small: true, kind: 'ghost', title: 'Open an incident with this alert, or the open one it\'s in' }))));
   }
+
+  incident(r, a) { return openIncident(this.feed, r.id, r.name || r.sentence, a.labels, a.value, a.state); }
 
   menuItems(r) {
     const can = name => this.canControl && r.state !== 'broken' && this.manifest?.actions?.some(a => a.name === name);
@@ -339,9 +357,9 @@ export default class extends HTMLElement {
 
   // editRoute opens the editor on route i, or on a new one.
   async editRoute(i) {
-    let saved, feeds;
+    let saved, feeds, chains;
     try {
-      [saved, feeds] = await Promise.all([this.load(), api('/feeds').catch(() => [])]);
+      [saved, feeds, chains] = await Promise.all([this.load(), api('/feeds').catch(() => []), api('/oncall').then(v => v.chains.map(c => c.name), () => [])]);
       this.same(saved.set, 'routes');
     } catch (e) {
       return ui.toast(e.message, { tone: 'bad' });
@@ -354,8 +372,13 @@ export default class extends HTMLElement {
       body.replaceChildren(...[
         ui.field('Notices that match', matchers(rt.match), 'The alert\'s labels, rule (the rule\'s id) and severity (critical, warning or info). None: every notice.'),
         ui.row(
-          ui.field('Send to', notifySelect(feeds, rt.send, v => (rt.send = v))),
-          ui.field('Channels', ui.input(rt.channels || '', v => set(rt, 'channels', v.replace(/\s+/g, '')), { placeholder: 'like phone,mail; empty: its default', live: true }))),
+          ui.field('Send to', notifySelect(feeds, rt.chain ? 'chain:' + rt.chain : rt.send, v => {
+            if (v.startsWith('chain:')) [rt.chain, rt.send, rt.channels] = [v.slice(6)];
+            else [rt.send, rt.chain] = [v];
+            draw();
+          }, chains)),
+          !rt.chain && ui.field('Channels', ui.input(rt.channels || '', v => set(rt, 'channels', v.replace(/\s+/g, '')), { placeholder: 'like phone,mail; empty: its default', live: true }))),
+        rt.chain && hint('Each alert pages the chain (UniDash\'s on-call): the same alert again joins its open page, and with “Also run the actions when it’s resolved” on the rule its end resolves the page. Quiet hours don\'t hold pages.'),
         ui.checkbox('Then the next routes that match too', !!rt.continue, v => set(rt, 'continue', v || null)),
         ui.checkbox('Group notices that come together', grouped, v => {
           if (v) rt.groupWait = '30s';
@@ -372,7 +395,8 @@ export default class extends HTMLElement {
     };
     draw();
     modal(i == null ? 'New route' : 'Edit route', body, async () => {
-      if (!rt.send) throw new Error('Pick the notify source to send to');
+      if (!rt.send && !rt.chain) throw new Error('Pick the notify source to send to, or an escalation chain');
+      for (const k of ['send', 'chain', 'channels']) if (!rt[k]) delete rt[k];
       if (!Object.keys(rt.match).length) delete rt.match;
       if (i == null) saved.set.routes.push(rt);
       else saved.set.routes[i] = rt;
@@ -481,8 +505,9 @@ function matchers(obj) {
 }
 
 // notifySelect picks a server source of the notify module.
-function notifySelect(feeds, value, cb) {
-  const opts = feeds.filter(f => f.id.startsWith('server/') && f.module === 'notify').map(f => [f.id, `${f.label} (${f.id})`]);
+function notifySelect(feeds, value, cb, chains = []) {
+  const opts = [...feeds.filter(f => f.id.startsWith('server/') && f.module === 'notify').map(f => [f.id, `${f.label} (${f.id})`]),
+    ...chains.map(c => ['chain:' + c, `Escalation chain ${c} (on-call)`])];
   if (value && !opts.some(([id]) => id === value)) opts.unshift([value, value]);
   return ui.select(opts, value, cb, { placeholder: opts.length ? 'Pick a notify source' : 'Add a notify source first', label: 'Send to' });
 }
@@ -817,6 +842,7 @@ function doForm(list, ctx, redraw) {
       { label: 'Press a button', icon: 'power', onclick: add({ press: '', button: '' }) },
       { label: 'Wait', icon: 'clock', onclick: add({ wait: '30s' }) },
       { label: 'Show a notice', icon: 'bell', onclick: add({ notify: '', tone: 'info' }) },
+      { label: 'Open an incident', icon: 'alert', onclick: add({ incident: { severity: 'critical' } }) },
     ], { icon: 'plus', small: true, kind: 'ghost' }));
 }
 
@@ -849,6 +875,21 @@ function actionRow(list, i, { sources, notifiers, query }, redraw) {
   } else if ('wait' in s) {
     label = 'Wait';
     parts = ui.field('For', duration(s.wait, v => (s.wait = v)));
+  } else if ('incident' in s) {
+    label = 'Open an incident';
+    const inc = s.incident ||= {};
+    const page = h('span', {});
+    const pick = list => page.replaceChildren(ui.select([['', 'Nobody'], ...[...new Set([...list, inc.page].filter(Boolean))].map(c => [c, c])], inc.page || '',
+      v => set(inc, 'page', v), { label: 'Page' }));
+    pick([]);
+    oncallChains().then(pick);
+    parts = [
+      ui.row(
+        ui.field('Title', ui.input(inc.title || '', v => set(inc, 'title', v.trim()), { placeholder: "empty: the rule's name", live: true })),
+        ui.field('Severity', ui.segmented([['critical', 'Critical'], ['major', 'Major'], ['minor', 'Minor']], inc.severity || 'critical', v => (inc.severity = v), { label: 'Severity' }))),
+      ui.field('Page', page, 'Optional: an on-call escalation chain the incident pages'),
+      hint(`Opens an incident on UniDash with the alert on its timeline. While it's open, the same alert firing again joins it instead, and a resolution opens nothing.${query ? ' The title can use {{.labels.unit}}, {{.value}} and {{.rule}}.' : ''}`),
+    ];
   } else {
     label = 'Show a notice';
     const to = [['', 'This widget'], ['route', 'Through the routes'], ...notifiers.map(f => [f.id, `${f.label} (${f.id})`])];
@@ -934,13 +975,20 @@ export class alerts extends HTMLElement {
     return (Array.isArray(d?.rules) ? d.rules : []).flatMap(r => {
       const step = r.def?.do?.find(s => s.notify), name = r.name || r.sentence;
       return (r.alerts || []).filter(a => !o.firing || a.state === 'firing').map(a => ({
+        rule: r.id, alert: a, // for its Incident button
         name, state: a.state, since: a.since, value: a.noData ? 'no data' : num(a.value), severity: step && (SEVERITY[step.tone] || 'info'),
         labels: { ...a.labels, ...o.group === 'rule' && { rule: name }, ...a.silenced && { silenced: a.silenced }, ...a.held && { held: 'quiet hours' } },
       }));
     });
   }
 
-  connectedCallback() { this.draw(); }
+  connectedCallback() {
+    me.then(m => {
+      this.user = m.user || '';
+      this.draw();
+    });
+    this.draw();
+  }
   push(d) {
     this.data = d;
     this.draw();
@@ -951,7 +999,9 @@ export class alerts extends HTMLElement {
   }
   draw() {
     const o = typeof this.options === 'object' ? this.options : {};
-    if (!this.box) this.replaceChildren(this.box = ui.alertList([], { group: o.group, empty: 'No alerts' }));
+    // Anyone logged in opens an incident from a firing alert, or the open one it's in.
+    const action = a => this.user && a.state === 'firing' && { label: 'Incident', onclick: () => openIncident(this.feed, a.rule, a.name, a.alert.labels, a.alert.value, a.state) };
+    if (!this.box) this.replaceChildren(this.box = ui.alertList([], { group: o.group, empty: 'No alerts', action }));
     this.box.set(alerts.list(this.data, o));
   }
 }

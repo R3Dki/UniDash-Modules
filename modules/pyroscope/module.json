@@ -9,5 +9,6 @@
     { "key": "listen", "label": "Listen on", "hint": "Default :4040" },
     { "key": "key", "label": "Push key", "hint": "Senders send it as a bearer token (Authorization: Bearer KEY) or a basic auth password. Empty: anyone who can reach the port can push", "secret": true }
   ],
-  "profiles": { "labels": { "env": "", "region": "", "namespace": "", "instance": "" } }
+  "profiles": { "labels": { "env": "", "region": "", "namespace": "", "instance": "" } },
+  "report": [{ "element": "text", "text": "Profiles go to the log store: see them in Explore, or chart them with a flame graph query panel.", "muted": true }]
 }

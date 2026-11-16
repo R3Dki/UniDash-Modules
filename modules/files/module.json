@@ -13,5 +13,6 @@
     { "key": "from", "label": "Files found the first time start at", "options": ["end", "start"],
       "hint": "end: only lines written from now on. start: everything already in them. Files it has seen before always carry on where they stopped." }
   ],
-  "logs": { "labels": { "file": "" } }
+  "logs": { "labels": { "file": "" } },
+  "report": [{ "element": "logs", "source": "file" }]
 }

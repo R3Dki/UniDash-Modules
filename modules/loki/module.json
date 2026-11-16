@@ -11,5 +11,6 @@
     { "key": "key", "label": "Push key", "hint": "Clients send it as the basic auth password (any user name) or as a bearer token. Empty: anyone who can reach the port can push", "secret": true },
     { "key": "labels", "label": "Labels", "hint": "Default service_name,job,host,container,app,namespace,level. Other labels become fields" }
   ],
-  "logs": { "labels": { "service_name": "", "job": "", "host": "", "container": "", "app": "", "namespace": "" } }
+  "logs": { "labels": { "service_name": "", "job": "", "host": "", "container": "", "app": "", "namespace": "" } },
+  "report": [{ "element": "logs", "source": "service_name" }]
 }

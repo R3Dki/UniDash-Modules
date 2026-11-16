@@ -7,7 +7,8 @@
   "size": [4, 3],
   "widgets": [
     { "name": "overview", "label": "Overview", "description": "CPU, memory, disk, temperatures and uptime. Grows and shrinks with its card.", "min": [3, 3], "scale": "zoom" },
-    { "name": "history", "label": "CPU and memory", "description": "CPU and memory use as a live chart that fills its card", "size": [6, 3], "min": [3, 2] }
+    { "name": "history", "label": "CPU and memory", "description": "CPU and memory use as a live chart that fills its card", "size": [6, 3], "min": [3, 2],
+      "report": [{ "element": "chart", "series": [{ "key": "cpu", "label": "CPU" }, { "key": "mem", "label": "Memory" }], "unit": "%", "min": 0, "max": 100, "curve": "smooth" }] }
   ],
   "settings": [
     { "key": "every", "label": "Seconds between updates", "hint": "Default 2" }
@@ -28,5 +29,12 @@
     "temps.cpu": "real",
     "temps.gpu": "real",
     "temps.disk": "real"
-  }
+  },
+  "report": [
+    { "element": "bar", "label": "CPU", "value": "cpu", "detail": "{cpu|0}% · load {load.0}" },
+    { "element": "bar", "label": "Memory", "value": "mem", "detail": "{memUsed|kb} / {memTotal|kb}" },
+    { "element": "bar", "label": "Disk", "value": "disk", "detail": "{diskUsed|kb} / {diskTotal|kb}" },
+    { "element": "keyValue", "value": "temps", "format": "0", "unit": "°C", "when": "temps" },
+    { "element": "row", "items": [{ "element": "text", "text": "{host}", "muted": true, "size": "sm" }, { "element": "text", "text": "up {uptime|duration}", "muted": true, "size": "sm" }] }
+  ]
 }

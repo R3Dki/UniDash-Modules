@@ -9,5 +9,6 @@
     { "key": "listen", "label": "Listen on", "hint": "Default :9411" },
     { "key": "key", "label": "Push key", "hint": "Clients send it as a bearer token (Authorization: Bearer KEY) or a basic auth password. Empty: anyone who can reach the port can push", "secret": true }
   ],
-  "traces": {}
+  "traces": {},
+  "report": [{ "element": "text", "text": "Spans go to the log store: see them in Explore, or chart them with a TraceQL query panel.", "muted": true }]
 }

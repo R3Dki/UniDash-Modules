@@ -16,5 +16,6 @@
     "time": "__REALTIME_TIMESTAMP",
     "labels": { "unit": "_SYSTEMD_UNIT", "identifier": "SYSLOG_IDENTIFIER" },
     "fields": ["_PID"]
-  }
+  },
+  "report": [{ "element": "logs", "source": "identifier" }]
 }

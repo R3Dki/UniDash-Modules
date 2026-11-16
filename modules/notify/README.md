@@ -1,9 +1,8 @@
 # Notify
 
 Notification channels for UniDash: ntfy, Telegram, Discord, Slack, Gotify, Matrix, Pushover, email over SMTP and
-webhooks. Other
-modules and the rules engine send messages through its hidden `send` action; its widget lists the channels, shows how
-the last message went, and has a **Send test** button.
+webhooks. Other modules, the rules engine and UniDash's [on-call](#on-call) send messages through its hidden `send`
+action; its widget lists the channels, shows how the last message went, and has a **Send test** button.
 
 It's a server source: *Server settings → Server sources → Add → Notify*, under a name like `notify`. Several sources
 can hold different sets of channels (`notify`, `notify-oncall`).
@@ -24,6 +23,9 @@ A channel without a name is called by its type (`ntfy`); a second one of the sam
 (`ntfy-4`). Names are letters, digits, `-`, `_` and `.`.
 
 **Default channels** lists the names to use when a message names none, like `phone,mail`. Empty means every channel.
+
+**Own channels** (`no` by default) lets on-call contact routes give a whole channel URL of a person's own: see
+[On-call](#on-call).
 
 In user names, passwords and tokens, write `@` as `%40`, `:` as `%3A`, `/` as `%2F`, `?` as `%3F`, `#` as `%23`, `%`
 as `%25` and spaces as `%20`.
@@ -75,6 +77,14 @@ slack://T00000000/B00000000/XXXXXXXXXXXXXXXXXXXXXXXX
 
 Create an app at api.slack.com/apps, turn on *Incoming Webhooks*, *Add New Webhook to Workspace* and pick a channel.
 From `https://hooks.slack.com/services/T…/B…/X…`, write the part after `services/`.
+
+Or with a bot token, which can also upload files (the PDFs and PNGs of UniDash's reports): give the app the
+`chat:write` and `files:write` scopes, install it, invite the bot to the channel, and write its token and the channel's
+id (from the channel's details):
+
+```
+slack://xoxb-your-bot-token@C0123456789
+```
 
 ### Gotify
 
@@ -171,16 +181,53 @@ curl -fsS -X POST -H "Authorization: Bearer $UNIDASH_TOKEN" -H 'Content-Type: ap
 | `severity` | `info` (default), `warning` or `critical` |
 | `link` | optional, `http://` or `https://`: ntfy opens it on a tap, the others add it to the text |
 | `channels` | optional channel names, separated by commas; default the **Default channels** setting, else all |
+| `to` | optional, for [on-call](#on-call): a person's address on those channels, or a channel URL of their own |
+| `ack`, `resolve` | optional, for [on-call](#on-call): `http://` or `https://` links that acknowledge and resolve a page, made buttons on ntfy and Telegram |
+| `files` | optional, for UniDash's reports: files to attach, one per line, as `/api/reports/files/<key>/<name>` (fetched from `$UNIDASH_URL`, up to 25 MB each). Email attaches them to the message; Telegram, Discord, ntfy and Slack with a bot token send them after it; the other channels have the link only, and say so: `go: sent, with the link instead of 2 files` |
 
 It answers with one line per channel, like `phone: sent` or `mail: failed: (67) Login denied`. When every channel
 failed, the action fails too (HTTP 502, with the same lines).
 
-- UniDash allows at most 1024 bytes per argument, and no line breaks in them.
+- UniDash allows at most 16 arguments of up to 4096 bytes each; line breaks are fine, carriage returns and NULs aren't.
 - Build the JSON with a real encoder (`jq -n --arg t "$title" '{args: {title: $t}}'`, or `json.dumps`): a quote or
   backslash in a text pasted into a string breaks it.
 - Only server sources can press buttons: agents' modules can't send. A source with *Runs as* set needs a user that
   may run `send` (*Server settings → Users*).
 - The `test` action sends "UniDash test notification" to every channel, ignoring the default.
+
+## On-call
+
+UniDash's on-call (its `docs/oncall.md`) pages people through this module. Each person's contact route names a
+notify source, a channel and their **address** on it, passed as `to`:
+
+| Channel | `to` |
+|---|---|
+| `smtp`, `smtps`, `smtp+plain` | an email address, instead of the channel's `?to=` |
+| `telegram` | a chat id (`987654321`, `-100…` for groups) or `@channelname`, instead of the channel's chat |
+| `ntfy` | a topic, instead of the channel's (on the same server, under the same path) |
+| `pushover` | the person's user key; the app token stays the channel's |
+| `matrix` | a room: `#alerts:example.org` or `!AbCdEf:example.org` |
+| `discord`, `slack`, `gotify`, `webhook` | none: the channel is the address, so a person needs a channel of their own |
+
+So one SMTP login and one Telegram bot serve everyone.
+
+A `to` that is a whole channel URL, written as in *Channels* (`ntfy://ntfy.example/me`, `discord://<id>/<token>`), is
+a **channel of the person's own**: the message goes only there. Since the server then sends to an address a user
+typed, this source takes them only when its **Own channels** setting is `yes`; otherwise the send fails with
+"its Own channels setting is off". UniDash keeps such URLs secret, as it does *Channels*.
+
+**Buttons**: with `ack` and `resolve`,
+
+- **ntfy** messages get *Acknowledge* and *Resolve* action buttons, which the ntfy app POSTs to those links (the
+  phone must reach UniDash). Tapping the message opens `link`, as before.
+- **Telegram** messages get an *Acknowledge or resolve* button that opens `link` (only when it's `https://`:
+  Telegram refuses some other links, and the message with them). With `?callbacks=1` on the channel
+  (`telegram://<token>@<chat>?callbacks=1`) they get *Acknowledge* and *Resolve* buttons that answer inside
+  Telegram instead: point the bot's webhook at UniDash once,
+  `https://api.telegram.org/bot<token>/setWebhook?url=https://<UniDash's public address>/api/oncall/telegram`.
+  A bot with a webhook no longer answers `getUpdates`, so find chat ids first (`deleteWebhook` undoes it).
+- Others have the link in the text, which does the same in a browser. Slack's and Discord's incoming webhooks can't
+  carry buttons that call back.
 
 ## Security and escaping
 
@@ -191,7 +238,9 @@ failed, the action fails too (HTTP 502, with the same lines).
 - Errors are shown in the widget to everyone who sees the dashboard, so tokens, passwords, paths and query strings in
   them are replaced with `***`.
 - Titles lose their line breaks before going in a header, so a text can't add headers of its own; email addresses
-  are checked, and links must be http or https.
+  are checked, and links must be http or https. The `ack` and `resolve` links can't have spaces, commas, semicolons or
+  quotes (ntfy's action header would read them), and an address is checked for its channel type.
+- A channel of a person's own (`to` with `://`) is only taken with **Own channels** set to `yes`.
 - JSON strings are escaped byte by byte (quotes, backslashes, line breaks, other control characters as `\u00XX`);
   UTF-8 passes through. Slack's `&`, `<` and `>` are escaped; Matrix's bold title and text are HTML-escaped;
   Telegram gets plain text; Discord mentions are off.
@@ -217,5 +266,6 @@ The last results are kept in `$UNIDASH_STATE/last.json`.
 `sh test.sh` checks every channel type against fake servers on 127.0.0.1 (HTTP, HTTPS and SMTP, written in Python,
 needing `python3` and `openssl`): headers, JSON escaping with quotes, backslashes, line breaks, tabs, control
 characters and Unicode, the email's encoding, the Matrix alias lookup, Discord's 2000 characters and email's
-998-byte lines, errors without secrets, choosing channels, and the status. It runs in
+998-byte lines, errors without secrets, choosing channels, the status, and on-call's addresses, own channels and
+buttons. It runs in
 a network namespace of its own when it can (`unshare -rn`), so nothing can reach a real service.

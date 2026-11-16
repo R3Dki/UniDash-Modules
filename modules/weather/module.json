@@ -21,5 +21,16 @@
     "forecast.current.weather_code": "int",
     "forecast.current.is_day": "int",
     "forecast.current_units.temperature_2m": "text"
-  }
+  },
+  "report": [
+    { "element": "stat", "value": "forecast.current.temperature_2m", "digits": 0, "unit": "{forecast.current_units.temperature_2m}", "size": "lg",
+      "sub": "feels {forecast.current.apparent_temperature|0}° · wind {forecast.current.wind_speed_10m|0} km/h · {forecast.current.relative_humidity_2m}%" },
+    { "element": "text", "value": "forecast.current.weather_code", "map": { "0": "Clear", "1-2": "Partly cloudy", "3": "Overcast", "4-48": "Fog", "49-57": "Drizzle", "58-67": "Rain", "68-77": "Snow", "78-82": "Showers", "83-86": "Snow showers", "*": "Thunderstorm" }, "size": "sm", "when": "forecast.current" },
+    { "element": "text", "text": "{place}", "muted": true, "size": "sm", "when": "place" },
+    { "element": "table", "when": "forecast.daily", "columns": [
+      { "label": "Day", "value": "forecast.daily.time", "format": "day" },
+      { "label": "Sky", "value": "forecast.daily.weather_code", "map": { "0": "Clear", "1-2": "Partly cloudy", "3": "Overcast", "4-48": "Fog", "49-57": "Drizzle", "58-67": "Rain", "68-77": "Snow", "78-82": "Showers", "83-86": "Snow showers", "*": "Thunderstorm" } },
+      { "label": "High", "value": "forecast.daily.temperature_2m_max", "format": "0", "unit": "°" },
+      { "label": "Low", "value": "forecast.daily.temperature_2m_min", "format": "0", "unit": "°" }] }
+  ]
 }

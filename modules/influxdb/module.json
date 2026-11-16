@@ -22,5 +22,9 @@
     { "key": "interval", "label": "Seconds between polls", "hint": "Default 60, at least 5" }
   ],
   "actions": [{ "name": "query", "label": "Query", "hidden": true, "returns": "json", "cache": 10 }],
-  "logs": { "labels": { "name": "" }, "anyLabels": true }
+  "logs": { "labels": { "name": "" }, "anyLabels": true },
+  "report": [
+    { "element": "table", "rows": "*", "unique": "labels", "empty": "No values yet: add queries in this source's settings",
+      "columns": [{ "key": "labels", "label": "Series", "format": "series" }, { "key": "fields.value", "label": "Value", "align": "right" }, { "key": "ts", "label": "At", "format": "time" }] }
+  ]
 }

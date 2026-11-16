@@ -11,11 +11,13 @@ modules/
   influxdb/    InfluxDB queries: Flux, InfluxQL and SQL
   jaeger/      Jaeger spans: Thrift over UDP and HTTP, and gRPC
   jsonapi/     any JSON API, with paths to pick values out
+  load/        load tests: virtual users in stages, checks and thresholds
   logs/        the systemd journal
   loki/        logs pushed with Loki's API (Promtail, Alloy, Fluent Bit, Vector, Docker's Loki driver)
-  notify/      notifications: ntfy, Telegram, email, Discord, Slack, Matrix, Pushover, Gotify, webhooks
+  notify/      notifications: ntfy, Telegram, email, Discord, Slack, Matrix, Pushover, Gotify, webhooks; on-call's channel
   otlp/        OpenTelemetry logs, traces and profiles, over HTTP and gRPC
   power/       Wake-on-LAN, shut down and restart
+  probe/       synthetic checks: HTTP, steps, TCP, ping, DNS and certificate expiry
   prometheus/  PromQL from Prometheus, VictoriaMetrics, Mimir or Thanos
   pyroscope/   profiles pushed with Pyroscope's API: Pyroscope's SDKs and Grafana Alloy
   scheduler/   rules that press buttons and alert on log queries: once, on a schedule, on a weekly plan or when data changes
@@ -26,6 +28,9 @@ modules/
   zipkin/      Zipkin spans: v2 JSON and protobuf, v1 JSON
 ```
 
+Every module's `module.json` has a `"report"` layout: what its widget shows in UniDash's PDF and PNG reports, drawn
+without a browser (see *Report layouts* in UniDash's docs/modules.md). Widgets are built from UniDash's ui.js elements.
+
 | Module | Runs on | Can | Needs |
 |---|---|---|---|
 | `docker` | server and agents | read | a Docker or Podman socket |
@@ -33,11 +38,13 @@ modules/
 | `influxdb` | server | network | `python3` |
 | `jaeger` | server | network | |
 | `jsonapi` | server | network | `python3` |
+| `load` | server and agents | network | |
 | `logs` | server and agents | read | `journalctl` |
 | `loki` | server | network | |
 | `notify` | server | network | `curl` |
 | `otlp` | server | network | |
 | `power` | server and agents | power, network | |
+| `probe` | server and agents | network | |
 | `prometheus` | server | network | `python3` |
 | `pyroscope` | server | network | |
 | `scheduler` | server | control | |
@@ -51,6 +58,8 @@ The log modules (`docker`, `files`, `logs`, `loki`, `otlp`, `syslog`) send their
 
 The data-source modules (`prometheus`, `influxdb`, `sql`, `jsonapi`) poll queries into a live widget and into the log store as values to chart with LogQL (`avg_over_time({feed="server/prom", name="cpu"} | unwrap value [5m])`), and answer queries over a time range through their hidden `query` action, in the shape of UniDash's `/api/query`.
 
+The `probe` and `load` modules test services from the outside, as Grafana's synthetic monitoring and k6 do: `probe` runs checks on a schedule (HTTP with timing phases, several requests in a row, TCP, ping, DNS, certificate expiry) and saves every run, for charts, alerts and SLOs; `load` runs load tests with virtual users and thresholds, started and stopped from its widget. UniDash's [docs/checks.md](http://192.168.1.51:3000/tony/UniDash/src/branch/main/docs/checks.md) describes both.
+
 ## Installing
 
 UniDash only comes with the agent's built-in `agent` module. Install the modules you want on each machine that should run them (the server or an agent) from a checkout of this repository:
@@ -62,6 +71,33 @@ sudo unidash module install modules/system modules/logs
 It shows what each module can do and needs, then asks. It installs and approves the module, and restarts UniDash on that machine. To install modules along with UniDash itself, put their folders in a `modules` folder next to UniDash's `install.sh` before running it.
 
 A module that needs another module on the same machine lists it in `depends` in its `module.json`. If that module is neither installed nor in the same command, nothing is installed.
+
+### As a catalog
+
+This repository is also a UniDash **catalog**: `catalog.json` names its publisher and public key, and the modules are in `modules/`. Add it under *Server settings → Modules* (its git URL, with the publisher key pinned), install modules on the server from there, and roll them out to agents from the *Fleet* page. Machines run them without approving each one once root trusts the publisher's key there:
+
+```bash
+sudo unidash policy trust -publisher Tony <the key from catalog.json>
+```
+
+UniDash's [docs/catalog.md](http://192.168.1.51:3000/tony/UniDash/src/branch/main/docs/catalog.md) has the details.
+
+### Signing (for the publisher)
+
+Each module carries `module.sig`, the publisher's ed25519 signature over its name, version and files. `catalog.json` holds a **placeholder** key until the publisher makes one, so nothing here is signed yet. Once, outside this repository:
+
+```bash
+unidash catalog keygen -out ~/unidash-publisher.key
+```
+
+Keep that private key secret and backed up, and never commit it. Put the public key it prints into `catalog.json`. Then, after changing a module (and bumping its `version`), from a clean checkout:
+
+```bash
+unidash catalog sign -key ~/unidash-publisher.key .
+git add -A && git commit -m "Sign modules"
+```
+
+It signs every module in `modules/` and refuses if `catalog.json` names another key. Only UniDash is needed.
 
 ## Developing
 
@@ -85,7 +121,7 @@ Add a server source with the `scheduler` module and put its widget on a dashboar
 
 - **When**: once (a date and time, or each day of a period at set times), repeating (every N minutes, hours, days, weeks, months or years, at times of day, on chosen days or days of the month, until a date, for a while or a number of times), a weekly plan (each day with its own times), or whenever a feed sends data (optionally only after the condition held for a while or for N readings, and again every so often while it holds).
 - **If**: value checks (above, below, between, is, changed), "no data for a while", a time window, days of the week and dates, grouped as *all of*, *any of* and *not*, nested as deep as needed.
-- **Do**: press another server source's button (with arguments and retries), wait, or show a notice in the widget.
+- **Do**: press another server source's button (with arguments and retries), wait, show a notice in the widget, send it through a `notify` source, or page one of UniDash's on-call escalation chains (through a route with `"chain"`, see `scheduler/README.md`).
 
 Each rule shows as a plain sentence with its state, next and last run; the History tab says what ran, why, and how it went. The module's second widget, *Alerts*, lists the alerts of rules on log queries (firing, pending and resolved), grouped by a label if you like. Anyone who may use the source's buttons can run a rule now, pause it or skip its next run (the module's `run`, `pause`, `resume` and `skip` actions, with the rule's id). Times follow the server's clock, daylight saving included. `cooldown` limits a rule to once in a while, and `catchUp` makes up a run missed while the scheduler was stopped.
 

@@ -1,0 +1,3 @@
+#!/bin/sh
+# The checks run inside the unidash binary: see "unidash probe" and UniDash's docs/checks.md.
+exec "$UNIDASH_BIN" probe "$@"

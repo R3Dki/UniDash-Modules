@@ -14,7 +14,7 @@ tmp=$(mktemp -d)
 pid=
 trap '[ -z "$pid" ] || kill "$pid" 2> /dev/null; rm -rf "$tmp"' EXIT
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 1 -subj /CN=fake \
-	-addext 'subjectAltName=DNS:api.telegram.org,DNS:discord.com,DNS:hooks.slack.com,DNS:ntfy.example,DNS:matrix.example,DNS:api.pushover.net' \
+	-addext 'subjectAltName=DNS:api.telegram.org,DNS:discord.com,DNS:hooks.slack.com,DNS:ntfy.example,DNS:matrix.example,DNS:api.pushover.net,DNS:slack.com,DNS:files.slack.com' \
 	-keyout "$tmp/key.pem" -out "$tmp/cert.pem" 2> /dev/null
 cat > "$tmp/.curlrc" << EOF
 connect-to = ":443:127.0.0.1:18443"
@@ -40,6 +40,8 @@ class HTTP(BaseHTTPRequestHandler):
         if "/fail401/" in self.path: code, out = 401, ("no access to " + self.path).encode()
         elif "/directory/room/" in self.path: code, out = 200, b'{"room_id": "!resolved:example.org", "servers": ["example.org"]}'
         elif self.path.startswith("/api/webhooks/"): code, out = 204, b""
+        elif self.path.startswith("/api/reports/files/"): code, out = 200, ("%PDF-1.7 fake " + self.path.rsplit("/", 1)[1]).encode()
+        elif "files.getUploadURLExternal" in self.path: code, out = 200, b'{"ok":true,"upload_url":"https:\\/\\/files.slack.com\\/upload\\/v1\\/abc","file_id":"F123"}'
         else: code, out = 200, b'{"ok":true}'
         self.send_response(code); self.send_header("Content-Length", str(len(out))); self.end_headers(); self.wfile.write(out)
     do_GET = do_POST = do_PUT = answer
@@ -265,6 +267,94 @@ assert s["last"]["title"] == "UniDash test notification" and len(s["last"]["resu
 for secret in ("p%40ss", "AppTok3n", "tok-en", "ABC-def", "T0/B0", "hu:hp", "alerts", "127.0.0.1", "syt_", "uQiRz", "azGDO", "room"):
     assert secret not in lines[0], secret
 EOF
+
+echo "== on-call: a person's address, channels of their own, buttons"
+: > "$tmp/log"
+tok=AbC-12_xyzAbC-12_xyzAbC-12_xyzAbC-1
+OC="phone: ntfy+http://u:p%40ss@127.0.0.1:18080/alerts
+tg: telegram://123456:ABC-def_ghi@-100123
+tgcb: telegram://123456:ABC-def_ghi@-100123?callbacks=1
+mail: smtp+plain://me%40x.org:pw@127.0.0.1:18025/?to=a%40b.org
+po: pushover://uQiRzpo4DXghDmr9QzzfQu27cmVRsG@azGDORePK8gMaC0QOYAMyEEuzJnyUi
+dc: discord://111/tok-en"
+export ARG_ACK="https://dash.example/api/oncall/ack/$tok" ARG_RESOLVE="https://dash.example/api/oncall/resolve/$tok" ARG_LINK="https://dash.example/oncall/p/$tok"
+oc() { SETTING_CHANNELS=$OC ARG_CHANNELS=$1 ARG_TO=$2 ./run send > "$tmp/out" 2>&1; }
+oc phone bob-topic && ok "ntfy to a topic" || bad "ntfy: $(cat "$tmp/out")"
+oc tg 555 && ok "telegram to a chat" || bad "telegram: $(cat "$tmp/out")"
+oc tgcb @team && ok "telegram with callbacks" || bad "telegram callbacks: $(cat "$tmp/out")"
+oc mail z@y.org && ok "mail to an address" || bad "mail: $(cat "$tmp/out")"
+oc po uPersonKey123 && ok "pushover to a user key" || bad "pushover: $(cat "$tmp/out")"
+oc dc someone && bad "discord took an address" || expect "discord has no address" "$tmp/out" "dc: failed: a discord channel has no address of a person: give them a channel of their own"
+oc tg 'x"y' && bad "a bad chat was sent" || ok "a bad chat is refused"
+oc "" "ntfy+http://127.0.0.1:18080/own-topic" && bad "an own channel without the setting" || ok "own channels are off by default"
+SETTING_OWN=yes oc "" "ntfy+http://127.0.0.1:18080/own-topic" && expect "own channel" "$tmp/out" "own: sent" || bad "own channel: $(cat "$tmp/out")"
+ARG_ACK='https://x/a, b' oc phone t && bad "a link with a comma" || ok "links with commas are refused"
+TOK=$tok python3 - "$tmp/log" << 'EOF2' && ok "addresses and buttons are right" || bad "on-call requests"
+import json, os, sys
+recs = [json.loads(l) for l in open(sys.argv[1])]
+tok = os.environ["TOK"]
+ack, res = f"https://dash.example/api/oncall/ack/{tok}", f"https://dash.example/api/oncall/resolve/{tok}"
+link = f"https://dash.example/oncall/p/{tok}"
+r = next(r for r in recs if r.get("path") == "/bob-topic")
+assert r["headers"]["actions"] == f"http, Acknowledge, {ack}, method=POST, clear=true; http, Resolve, {res}, method=POST, clear=true", r["headers"]
+assert r["headers"]["click"] == link, r["headers"]
+tg = [json.loads(r["body"]) for r in recs if r.get("path", "").endswith("/sendMessage")]
+assert tg[0]["chat_id"] == "555" and tg[0]["reply_markup"] == {"inline_keyboard": [[{"text": "Acknowledge or resolve", "url": link}]]}, tg[0]
+assert tg[1]["chat_id"] == "@team" and tg[1]["reply_markup"] == {"inline_keyboard": [[{"text": "Acknowledge", "callback_data": "ack:" + tok},
+    {"text": "Resolve", "callback_data": "resolve:" + tok}]]}, tg[1]
+assert all(len(b["callback_data"]) <= 64 for b in tg[1]["reply_markup"]["inline_keyboard"][0])
+m = next(r for r in recs if r.get("smtp"))
+assert m["rcpt"] == ["<z@y.org>"], m["rcpt"]
+p = next(r for r in recs if r.get("path") == "/1/messages.json")
+assert json.loads(p["body"])["user"] == "uPersonKey123", p["body"]
+assert any(r.get("path") == "/own-topic" for r in recs), "own channel"
+assert len(recs) == 6, [r.get("path") for r in recs]
+EOF2
+unset ARG_ACK ARG_RESOLVE
+
+echo "== attachments: report files on the channels that take them, the link on the others"
+: > "$tmp/log"
+AT="ntfy: ntfy+http://127.0.0.1:18080/files
+tg: telegram://123456:ABC-def_ghi@-100123
+dc: discord://111/tok-en
+bot: slack://xoxb-1-2-SeCrEt@C0123
+mail: smtp+plain://me%40x.org:pw@127.0.0.1:18025/?to=a%40b.org
+go: gotify+http://127.0.0.1:18080/gotify/AppTok3n"
+export UNIDASH_URL=http://127.0.0.1:18080
+ARG_FILES="/api/reports/files/KEY1/power-2026-11-16.pdf
+/api/reports/files/KEY1/power-2026-11-16.png" SETTING_CHANNELS=$AT ./run send > "$tmp/out" 2>&1 && ok "sent with files" || bad "files: $(cat "$tmp/out")"
+for c in ntfy tg dc bot mail; do expect "$c attached" "$tmp/out" "$c: sent with 2 files"; done
+expect "gotify has the link" "$tmp/out" "go: sent, with the link instead of 2 files"
+ARG_FILES=/api/feeds/server/x SETTING_CHANNELS=$AT ./run send > "$tmp/out" 2>&1 && bad "a path that isn't a report file" || ok "only report files are fetched"
+ARG_FILES="/api/reports/files/KEY1/../x" SETTING_CHANNELS=$AT ./run send > "$tmp/out" 2>&1 && bad "a bad file name" || ok "bad file names are refused"
+grep -q SeCrEt "$tmp/out" "$tmp/state/last.json" && bad "the bot token was printed" || ok "the bot token stays secret"
+python3 - "$tmp/log" << 'EOF2' && ok "files are attached right" || bad "attachments"
+import base64, email, email.policy, json, sys
+recs = [json.loads(l) for l in open(sys.argv[1])]
+gets = [r for r in recs if r.get("method") == "GET" and r["path"].startswith("/api/reports/files/")]
+assert len(gets) == 2 and all("authorization" not in r["headers"] for r in gets), gets
+puts = [r for r in recs if r.get("path") == "/files" and r["method"] == "PUT"]
+assert sorted(r["headers"]["filename"] for r in puts) == ["power-2026-11-16.pdf", "power-2026-11-16.png"], puts
+assert puts[0]["body"].startswith("%PDF-1.7 fake power"), puts[0]["body"]
+docs = [r for r in recs if r.get("path", "").endswith("/sendDocument")]
+assert len(docs) == 2 and 'name="document"; filename="power-2026-11-16.pdf"' in docs[0]["body"] + docs[1]["body"], docs
+assert 'name="chat_id"' in docs[0]["body"] and "-100123" in docs[0]["body"], docs[0]["body"]
+dc = [r for r in recs if r.get("path") == "/api/webhooks/111/tok-en" and r["headers"]["content-type"].startswith("multipart/form-data")]
+assert len(dc) == 2 and all('name="files[0]"' in r["body"] and 'name="payload_json"' in r["body"] for r in dc), dc
+post = next(r for r in recs if r.get("path") == "/api/chat.postMessage")
+assert post["headers"]["authorization"] == "Bearer xoxb-1-2-SeCrEt" and json.loads(post["body"])["channel"] == "C0123", post
+assert len([r for r in recs if r.get("path") == "/api/files.getUploadURLExternal"]) == 2
+ups = [r for r in recs if r.get("path") == "/upload/v1/abc"]
+assert len(ups) == 2 and all("%PDF-1.7 fake" in r["body"] for r in ups), ups
+done = [json.loads(r["body"]) for r in recs if r.get("path") == "/api/files.completeUploadExternal"]
+assert done[0]["channel_id"] == "C0123" and done[0]["files"][0]["id"] == "F123", done
+m = email.message_from_bytes(next(r for r in recs if r.get("smtp"))["data"].encode(), policy=email.policy.default)
+assert m.get_content_type() == "multipart/mixed", m.get_content_type()
+parts = list(m.iter_attachments())
+assert [p.get_filename() for p in parts] == ["power-2026-11-16.pdf", "power-2026-11-16.png"], parts
+assert parts[0].get_content_type() == "application/pdf" and parts[0].get_content() == b"%PDF-1.7 fake power-2026-11-16.pdf", parts[0].get_content()
+EOF2
+unset UNIDASH_URL
 
 echo
 [ "$fails" -eq 0 ] && echo "all passed" || { echo "$fails failed"; exit 1; }

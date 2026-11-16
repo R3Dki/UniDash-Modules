@@ -1,0 +1,38 @@
+{
+  "name": "Probe",
+  "version": "1.0.0",
+  "description": "Synthetic checks on a schedule: HTTP with its timing phases, several HTTP requests in a row, TCP, ping, DNS and certificate expiry. Every run is saved, so charts, alerts and SLOs can use up, duration and days left. Install it on several agents to check the same things from several places.",
+  "capabilities": ["network"],
+  "keep": 1000,
+  "size": [6, 4],
+  "min": [3, 2],
+  "settings": [
+    { "key": "checks", "label": "Checks", "lines": true,
+      "hint": "One per line as name: target, like site: https://example.com, nas: tcp nas.lan:445, gw: ping 192.168.1.1, mail: dns example.com MX @1.1.1.1 or shop: cert shop.example.com. Or a JSON list of checks with every option (docs/checks.md). Empty means nothing is checked" },
+    { "key": "secrets", "label": "Secrets", "lines": true, "secret": true,
+      "hint": "One per line as name=value, used as ${name} in the checks, for tokens and passwords. Empty means none" },
+    { "key": "every", "label": "Seconds between runs", "hint": "Default 60, for checks that don't set their own every" }
+  ],
+  "report": [
+    {"element": "row", "items": [{"element": "stat", "label": "Checks failing", "value": "down", "bad": 1}, {"element": "text", "text": "last: {check} {duration|3} s", "muted": true, "when": "check"}]},
+    {"element": "keyValue", "value": "checks", "when": "checks"},
+    {"element": "chart", "series": [{"key": "down", "label": "Checks failing"}], "min": 0, "type": "bar"},
+    {"element": "chart", "series": [{"key": "duration", "label": "Time, all checks"}, {"key": "ttfb", "label": "First byte"}], "unit": "s", "min": 0}
+  ],
+  "history": { "key": ["check"] },
+  "table": {
+    "check": "text",
+    "type": "text",
+    "up": "int",
+    "duration": "real",
+    "dns": "real",
+    "connect": "real",
+    "tls": "real",
+    "ttfb": "real",
+    "status": "int",
+    "days_left": "real",
+    "loss": "real",
+    "error": "text",
+    "down": "int"
+  }
+}

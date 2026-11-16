@@ -14,5 +14,9 @@
   ],
   "logs": { "labels": { "service_name": "", "job": "", "host": "", "container": "", "app": "", "namespace": "" } },
   "traces": {},
-  "profiles": {}
+  "profiles": {},
+  "report": [
+    { "element": "logs", "source": "service_name" },
+    { "element": "text", "text": "Spans and profiles go to the log store: see them in Explore, or with TraceQL and flame graph query panels.", "muted": true, "size": "sm" }
+  ]
 }

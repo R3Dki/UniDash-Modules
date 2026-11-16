@@ -4,7 +4,7 @@ Rules that run by themselves. Each rule is **when** (a trigger), **if** (optiona
 
 - **When**: a date and time, each day of a period, a repeating schedule, a weekly plan, whenever a feed's data changes, or a **log query** (below).
 - **If**: live values, a feed that has gone quiet, the time of day, days and dates, grouped as *all of* / *any of*, nested, and *not*.
-- **Do**: press buttons of other server sources, wait, and notify: a notice in the widget, or a message through a `notify` source.
+- **Do**: press buttons of other server sources, wait, and notify: a notice in the widget, a message through a `notify` source, or a page of an on-call escalation chain (through a [route](#paging-on-call)); and open an [incident](#incident-steps) on UniDash.
 
 Set the source's *Runs as* to a user with only the buttons (and feeds) it needs: it presses, queries and sends as that user.
 
@@ -29,7 +29,7 @@ Log query rules aren't available in the old one-rule-per-line format: use JSON o
 
 ## The Alerts widget
 
-The module has two widgets: *Scheduler* (the rules, history, notices and alerting) and *Alerts*, a list of every query rule's alerts, firing first, then pending, then resolved (kept an hour), the most severe first. Each shows its rule's name, its value (or "no data"), how long it has been so, the severity of the rule's first notify step (`bad` → critical, `warn` → warning, else info) and its labels as chips, with `silenced` or `held` for alerts a silence or quiet hours keep quiet. They come from the same messages: each rule in `rules` has `alerts`, each `{ labels, state, since, value, noData, silenced, held }`.
+The module has two widgets: *Scheduler* (the rules, history, notices and alerting) and *Alerts*, a list of every query rule's alerts, firing first, then pending, then resolved (kept an hour), the most severe first. Each shows its rule's name, its value (or "no data"), how long it has been so, the severity of the rule's first notify step (`bad` → critical, `warn` → warning, else info) and its labels as chips, with `silenced` or `held` for alerts a silence or quiet hours keep quiet, and an [Incident](#incident-steps) button on firing ones. They come from the same messages: each rule in `rules` has `alerts`, each `{ labels, state, since, value, noData, silenced, held }`.
 
 Its options, in the card's *Edit* dialog:
 
@@ -52,6 +52,18 @@ With `"send": "route"`, it goes through the routes instead (below), which choose
 
 The text, the title and press `args` are Go templates with `.labels` (a map, so `{{.labels.unit}}`; a missing label is empty), `.value`, `.rule` (its name), `.state` (`firing` or `resolved`; empty for rules that aren't query rules), `.query` and `.noData`. The title they give is put on one line, up to 1024 characters; the text and args keep their line breaks (spaces around them go), up to 4096 characters.
 
+## Incident steps
+
+```json
+{ "incident": { "title": "Errors on {{.labels.unit}}", "severity": "critical", "page": "platform" } }
+```
+
+opens an [incident](http://192.168.1.51:3000/tony/UniDash/src/branch/main/docs/incidents.md) on UniDash, with the alert on its timeline. `title` is a template like a notice's (default the rule's name), `severity` is `critical` (the default), `major` or `minor`, and `page` (optional) is an on-call escalation chain the incident pages. While that incident is open, the same alert (the rule and the series' labels) firing again joins it instead of opening another, and its later firings and resolutions go on its timeline by themselves; a resolution opens nothing. The step's result in the history says `opened incident 7` or `joined incident 7`. The scheduler's *Runs as* user (if any) needs *On-call → Page an escalation chain* for `page`.
+
+In the editor it's the action *Open an incident*: a title, a severity and, with UniDash's on-call set up, the chain to page. A firing alert in both widgets also has an **Incident** button, for anyone logged in: it opens an incident with that alert, or the open one it's in, and goes to its page.
+
+[SLOs](http://192.168.1.51:3000/tony/UniDash/src/branch/main/docs/slo.md) add their burn-rate alerts to the scheduler source they name, as rules `slo-<id>-fast`, `slo-<id>-medium` and `slo-<id>-slow`: they show and fire like the others, but belong to the SLO and aren't in the *Rules* setting, so the editor doesn't change them.
+
 ## Routes
 
 ```json
@@ -67,6 +79,20 @@ Routes, silences and quiet hours match labels: the alert's series labels, plus `
 
 - **Grouping**: `groupBy` or `groupWait` turn it on. Notices with the same `groupBy` labels go out together `groupWait` (default 30s) after the first, as one notification. Without `groupBy`, a route has one group. The title is "3 alerts: <titles>", the text lists each one on its own line, and the severity is the highest. Once a group has gone out, later ones wait for the next batch, `groupInterval` (default 5m) after.
 - **Repeat**: `repeat` sends a firing alert again that often while it fires, titled "(still firing)". A rule's own `again` still runs its other actions, but doesn't send through that route.
+
+### Paging on-call
+
+```json
+{ "match": { "severity": "critical" }, "chain": "platform" }
+```
+
+A route with `chain` instead of `send` pages that escalation chain of UniDash's on-call (its `docs/oncall.md`): the chain notifies whoever is on call, then the next people, until someone acknowledges. In the widget: *Send to → Escalation chain platform*.
+
+- Each alert pages on its own, keyed by the rule and the alert's labels, so the same alert again (a rule's `again`, a route's `repeat`) joins its open page instead of paging again.
+- With `"resolved": true` on the rule, the alert's end resolves its page. Rules that aren't query rules have one page at a time, resolved by hand.
+- Quiet hours don't hold pages: the chain's schedules say who's awake. Silences still keep them in.
+- Grouping only delays pages; each alert is still its own page.
+- The scheduler's *Runs as* user needs *On-call → Page an escalation chain* (*Server settings → Users*); without *Runs as* it may page.
 
 ## Silences
 

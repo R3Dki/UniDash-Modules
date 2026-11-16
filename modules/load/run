@@ -1,0 +1,4 @@
+#!/bin/sh
+# Load tests run inside the unidash binary: "unidash load" waits for runs, and the start and stop actions
+# ("unidash load start" and "unidash load stop") tell it. See UniDash's docs/checks.md.
+exec "$UNIDASH_BIN" load "$@"

@@ -12,5 +12,6 @@
     { "key": "binary", "label": "UDP binary on", "hint": "Default :6832, Thrift binary (Node.js clients); off for none" },
     { "key": "key", "label": "Push key", "hint": "HTTP and gRPC clients send it as a bearer token (Authorization: Bearer KEY) or a basic auth password; UDP has no key, so limit who can send with a firewall or turn those ports off. Empty: anyone who can reach the ports can push", "secret": true }
   ],
-  "traces": {}
+  "traces": {},
+  "report": [{ "element": "text", "text": "Spans go to the log store: see them in Explore, or chart them with a TraceQL query panel.", "muted": true }]
 }

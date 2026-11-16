@@ -10,5 +10,6 @@
     { "key": "listen", "label": "Listen on", "hint": "Default :5514, UDP and TCP. 192.168.1.10:5514 listens on one network only" },
     { "key": "labels", "label": "Labels", "hint": "Default host,app,facility. Others become fields" }
   ],
-  "logs": { "labels": { "host": "", "app": "", "facility": "" } }
+  "logs": { "labels": { "host": "", "app": "", "facility": "" } },
+  "report": [{ "element": "logs", "source": "app" }]
 }

@@ -2,6 +2,11 @@
 # Notification channels. "run send" delivers ARG_TITLE, ARG_TEXT, ARG_SEVERITY and ARG_LINK to the channels named in
 # ARG_CHANNELS (else the default setting, else all), printing one result line per channel; "run test" sends a test to
 # every channel. Without an argument it reports the channels' names and types (never their URLs) and the last results.
+# For UniDash's on-call: ARG_TO is a person's address on the channels (an email address, a Telegram chat, an ntfy
+# topic, a Pushover user key, a Matrix room) or, where the "own" setting allows it, a channel URL of their own;
+# ARG_ACK and ARG_RESOLVE are links that acknowledge and resolve a page, made buttons where the channel has them.
+# ARG_FILES are files to attach, one per line: UniDash report files (/api/reports/files/<key>/<name>), fetched from
+# $UNIDASH_URL. Email, Telegram, Discord, ntfy and Slack with a bot token attach them; other channels have the link.
 set -fu
 
 nl='
@@ -190,6 +195,7 @@ deliver() {
 	case $user$pass in *"$nl"* | *"$cr"*) fail "the user or password has a line break" ;; esac
 	proto=https
 	case $scheme in *+http) proto=http ;; esac
+	case $scheme in gotify* | discord | slack | webhook*) [ -z "$addr" ] || fail "a ${scheme%%+*} channel has no address of a person: give them a channel of their own" ;; esac
 	c=
 	post_json() { add header "Content-Type: application/json"; printf '%s' "$1" > "$res.in"; }
 	# call runs curl with the config in $c, and fails the channel unless the answer is a 2xx. The config, with the URL
@@ -204,15 +210,69 @@ deliver() {
 		code=$(cat "$res.code")
 		case $code in 2??) ;; *) fail "HTTP $code: $(tr '\r\n\t' '   ' < "$res.out" 2> /dev/null | cut -c1-200 | redact)" ;; esac
 	}
+	# slackok fails a Slack Web API call that answered {"ok": false, "error": "…"}, as it does with HTTP 200.
+	slackok() {
+		case $scheme:$userinfo in slack:xox*) ;; *) return 0 ;; esac
+		grep -q '"ok" *: *true' "$res.out" || fail "Slack: $(sed -n 's/.*"error" *: *"\([^"]*\)".*/\1/p' "$res.out" | head -n 1)"
+	}
+	# send_files sends each file after the message, as a message of its own.
+	send_files() {
+		while read -r f; do
+			[ -n "$f" ] || continue
+			case $scheme in
+			ntfy*)
+				add url "$proto://$host/$path"
+				[ -z "$userinfo" ] || add user "$user:$pass"
+				add header "Title: $(oneline "$title")"
+				add header "Filename: ${f##*/}"
+				add header "Tags: paperclip"
+				add upload-file "$f" ;;
+			telegram)
+				add url "https://api.telegram.org/bot$token/sendDocument"
+				add form-string "chat_id=$chat"
+				add form "document=@$f;type=$(mimetype "$f")" ;;
+			discord)
+				add url "https://discord.com/api/webhooks/$host/$path"
+				add form-string 'payload_json={"allowed_mentions":{"parse":[]}}'
+				add form "files[0]=@$f;type=$(mimetype "$f")" ;;
+			slack) # Slack's upload: ask where, upload there, then share it in the channel
+				add url "https://slack.com/api/files.getUploadURLExternal"
+				add header "Authorization: Bearer $userinfo"
+				add form-string "filename=${f##*/}"
+				add form-string "length=$(wc -c < "$f" | tr -d ' ')"
+				call
+				slackok
+				up=$(sed -n 's/.*"upload_url" *: *"\([^"]*\)".*/\1/p' "$res.out" | sed 's|\\/|/|g')
+				id=$(sed -n 's/.*"file_id" *: *"\([^"]*\)".*/\1/p' "$res.out")
+				case $up in https://*) ;; *) fail "Slack didn't say where to upload the file" ;; esac
+				add url "$up"
+				add form "file=@$f"
+				call
+				add url "https://slack.com/api/files.completeUploadExternal"
+				add header "Authorization: Bearer $userinfo"
+				post_json "{\"files\":[{\"id\":$(json "$id"),\"title\":$(json "${f##*/}")}],\"channel_id\":$(json "$host")}"
+				add data-binary "@$res.in" ;;
+			esac
+			call
+			slackok
+		done <<- EOF
+			$files
+		EOF
+	}
 	case $scheme in
 	ntfy*)
 		[ -n "$host" ] && [ -n "$path" ] || fail "write it like ntfy://ntfy.sh/topic"
+		if [ -n "$addr" ]; then
+			case $addr in *[!A-Za-z0-9_-]*) fail "an ntfy topic is letters, digits, - and _" ;; esac
+			case $path in */*) path=${path%/*}/$addr ;; *) path=$addr ;; esac
+		fi
 		add url "$proto://$host/$path"
 		[ -z "$userinfo" ] || add user "$user:$pass"
 		add header "Title: $(oneline "$title")"
 		add header "Priority: $prio"
 		add header "Tags: $tag"
 		[ -z "$link" ] || add header "Click: $link"
+		[ -z "$ack" ] || add header "Actions: http, Acknowledge, $ack, method=POST, clear=true; http, Resolve, $resolve, method=POST, clear=true"
 		add header "Content-Type: text/plain; charset=utf-8"
 		printf '%s' "${text:-$title}" > "$res.in" ;;
 	telegram)
@@ -220,16 +280,37 @@ deliver() {
 		[ "$token" != "$all" ] && [ -n "$token" ] && [ -n "$chat" ] || fail "write it like telegram://123456:ABC-token@chat-id"
 		case $token in *[!A-Za-z0-9:_-]*) fail "the bot token isn't valid" ;; esac
 		add url "https://api.telegram.org/bot$token/sendMessage"
-		post_json "{\"chat_id\":$(json "$chat"),\"text\":$(json "$msg")}" ;;
+		if [ -n "$addr" ]; then
+			case $addr in *[!A-Za-z0-9_@-]* | '' | ?*@*) fail "a Telegram chat is its id, like 987654321, or @channelname" ;; esac
+			chat=$addr
+		fi
+		# Buttons: with ?callbacks=1 they answer UniDash through the bot's webhook; else one opens the link (https only:
+		# Telegram refuses some others, and the whole message with them).
+		keys=
+		case "&$query&" in
+		*'&callbacks=1&'*) [ -z "$ack" ] || keys="[{\"text\":\"Acknowledge\",\"callback_data\":\"ack:${ack##*/}\"},{\"text\":\"Resolve\",\"callback_data\":\"resolve:${resolve##*/}\"}]" ;;
+		*) case $link in https://*) [ -z "$ack" ] || keys="[{\"text\":\"Acknowledge or resolve\",\"url\":$(json "$link")}]" ;; esac ;;
+		esac
+		[ -z "$keys" ] || keys=",\"reply_markup\":{\"inline_keyboard\":[$keys]}"
+		post_json "{\"chat_id\":$(json "$chat"),\"text\":$(json "$msg")$keys}" ;;
 	discord)
 		[ -n "$host" ] && [ -n "$path" ] || fail "write it like discord://<webhook id>/<token>"
 		add url "https://discord.com/api/webhooks/$host/$path"
 		# Messages often quote logs: no @everyone or other mentions from them. Discord takes 2000 characters at most.
 		post_json "{\"content\":$(json "$(shorten "$msg" 2000)"),\"allowed_mentions\":{\"parse\":[]}}" ;;
 	slack)
-		[ -n "$path" ] || fail "write it like slack://T000/B000/XXXX"
-		add url "https://hooks.slack.com/services/$all"
-		post_json "{\"text\":$(json "$(printf '%s' "$msg" | sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g')")}" ;;
+		smsg=$(printf '%s' "$msg" | sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g')
+		case $userinfo in
+		xox*) # a bot token and a channel: Slack's Web API, which also takes files
+			[ -n "$host" ] && [ -z "$path" ] || fail "write it like slack://xoxb-your-bot-token@C0123456789"
+			add url "https://slack.com/api/chat.postMessage"
+			add header "Authorization: Bearer $userinfo"
+			post_json "{\"channel\":$(json "$host"),\"text\":$(json "$smsg")}" ;;
+		*)
+			[ -n "$path" ] || fail "write it like slack://T000/B000/XXXX"
+			add url "https://hooks.slack.com/services/$all"
+			post_json "{\"text\":$(json "$smsg")}" ;;
+		esac ;;
 	gotify*)
 		[ -n "$host" ] && [ -n "$path" ] || fail "write it like gotify://gotify.example.com/<app token>"
 		base=$host
@@ -241,7 +322,8 @@ deliver() {
 		token=${pass:-$user}
 		[ -n "$host" ] && [ -n "$path" ] && [ -n "$token" ] || fail "write it like matrix://user:token@matrix.example.org/#room:example.org"
 		api="$proto://$host/_matrix/client/v3"
-		room=$(urldecode "$path")
+		room=${addr:-$(urldecode "$path")}
+		case $room in '#'?*:* | '!'?*:*) ;; *) fail "a Matrix room is like #alerts:example.org or !AbCdEf:example.org" ;; esac
 		case $room in
 		'#'*)
 			add url "$api/directory/room/$(urlencode "$room")"
@@ -257,6 +339,7 @@ deliver() {
 		post_json "{\"msgtype\":\"m.text\",\"body\":$(json "$msg"),\"format\":\"org.matrix.custom.html\",\"formatted_body\":$(json "$html")}" ;;
 	pushover)
 		secrets="$secrets$nl$host"
+		userinfo=${addr:-$userinfo}
 		[ -n "$userinfo" ] && [ -n "$host" ] || fail "write it like pushover://<user key>@<app token>"
 		case $userinfo$host in *[!A-Za-z0-9]*) fail "Pushover keys are letters and digits" ;; esac
 		add url "https://api.pushover.net/1/messages.json"
@@ -274,7 +357,7 @@ deliver() {
 		done
 		IFS=" $tab$nl"
 		case $user in *@*) from=${from:-$user} ;; esac
-		to=${to:-$from}
+		to=${addr:-${to:-$from}}
 		secrets="$secrets$nl$from$nl$to"
 		mailok "$from" || fail "add the sender's address, like ?from=you@example.com"
 		port=587
@@ -294,16 +377,65 @@ deliver() {
 		IFS=" $tab$nl"
 		{
 			printf 'From: UniDash <%s>\nTo: %s\nSubject: %s\n' "$from" "$rcpts" "$(qencode "$mark$title")"
-			printf 'Date: %s\n' "$(LC_ALL=C date -u '+%a, %d %b %Y %H:%M:%S +0000')"
-			printf 'MIME-Version: 1.0\nContent-Type: text/plain; charset=utf-8\nContent-Transfer-Encoding: 8bit\n\n'
+			printf 'Date: %s\nMIME-Version: 1.0\n' "$(LC_ALL=C date -u '+%a, %d %b %Y %H:%M:%S +0000')"
+			b=unidash-$$-$n-$(date +%s)
+			[ -z "$mailfiles" ] || printf 'Content-Type: multipart/mixed; boundary="%s"\n\n--%s\n' "$b" "$b"
+			printf 'Content-Type: text/plain; charset=utf-8\nContent-Transfer-Encoding: 8bit\n\n'
 			printf '%s\n' "${text:-$title}${link:+$nl$nl$link}" | tr -d '\r' | wrap
+			while read -r f; do # the attachments, in base64's lines of 76
+				[ -n "$f" ] || continue
+				printf '\n--%s\nContent-Type: %s; name="%s"\nContent-Disposition: attachment; filename="%s"\nContent-Transfer-Encoding: base64\n\n' \
+					"$b" "$(mimetype "$f")" "${f##*/}" "${f##*/}"
+				base64 < "$f"
+			done <<- EOF
+				$mailfiles
+			EOF
+			[ -z "$mailfiles" ] || printf '\n--%s--\n' "$b"
 		} > "$res.in"
 		c="${c}crlf$nl" # curl turns the LFs into CRLFs and escapes lines that start with a dot
 		add upload-file "$res.in" ;;
 	esac
 	case $scheme in smtp*) ;; *) add data-binary "@$res.in" ;; esac
 	call
-	printf 'ok\tsent\n' > "$res"
+	slackok
+	detail=sent
+	if [ -n "$files" ]; then
+		case $scheme:$userinfo in
+		smtp*:*) [ -z "$mailfiles" ] && detail="sent, with the link instead of $nfiles" || detail="sent with $nfiles" ;;
+		ntfy* | telegram:* | discord:* | slack:xox*) send_files; detail="sent with $nfiles" ;;
+		*) detail="sent, with the link instead of $nfiles" ;;
+		esac
+	fi
+	printf 'ok\t%s\n' "$detail" > "$res"
+}
+
+# fetch gets the files to attach ($attach, one path per line) from UniDash into $tmp, listing them in $files.
+fetch() {
+	files= nfiles= mailfiles=
+	[ -n "$attach" ] || return 0
+	mkdir "$tmp/files"
+	n=0
+	while read -r f; do
+		[ -n "$f" ] || continue
+		key=${f#/api/reports/files/}
+		key=${key%/*}
+		case $key in '' | *[!A-Za-z0-9]*) echo "files are UniDash's report files, like /api/reports/files/<key>/report.pdf" >&2; exit 2 ;; esac
+		case ${f##*/} in '' | .* | *[!A-Za-z0-9._-]*) echo "a file's name is letters, digits, ., - and _" >&2; exit 2 ;; esac
+		curl -sSf --max-time 60 --max-filesize 26214400 -o "$tmp/files/${f##*/}" "${UNIDASH_URL:-}$f" 2> "$tmp/files.err" ||
+			{ echo "couldn't get ${f##*/} from UniDash: $(sed -n '1s/^curl: //p' "$tmp/files.err")" >&2; exit 1; }
+		files="$files$tmp/files/${f##*/}$nl"
+		n=$((n + 1))
+	done <<- EOF
+		$attach
+	EOF
+	nfiles="$n files"
+	[ "$n" != 1 ] || nfiles="1 file"
+	mailfiles=$files
+	command -v base64 > /dev/null || mailfiles= # emails then have the link only
+}
+
+mimetype() {
+	case $1 in *.pdf) echo application/pdf ;; *.png) echo image/png ;; *) echo application/octet-stream ;; esac
 }
 
 picked() {
@@ -339,12 +471,21 @@ send() {
 	http://* | https://*) case $link in *[[:space:][:cntrl:]]*) echo "the link can't have spaces" >&2; exit 2 ;; esac ;;
 	*) echo "the link must start with http:// or https://" >&2; exit 2 ;;
 	esac
+	for u in "$ack" "$resolve"; do
+		case $u in
+		'') ;;
+		http://* | https://*) case $u in *[[:space:][:cntrl:],\;\"\'\\]*) echo "the acknowledge and resolve links can't have spaces, commas or quotes" >&2; exit 2 ;; esac ;;
+		*) echo "the acknowledge and resolve links must start with http:// or https://" >&2; exit 2 ;;
+		esac
+	done
+	case $addr in *[[:space:][:cntrl:]]*) echo "the address can't have spaces" >&2; exit 2 ;; esac
 	msg=$mark$title${text:+$nl$text}${link:+$nl$link}
 	now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 	want=$(printf '%s' "$1" | tr ',\t' '  ')
 	tmp=$(mktemp -d) || exit 1
 	trap 'rm -rf "$tmp"' EXIT
 	trap 'exit 1' INT TERM
+	fetch
 	order=
 	each on_channel on_bad
 	wait
@@ -382,10 +523,18 @@ send() {
 case ${1:-} in
 send)
 	title=${ARG_TITLE:-} text=${ARG_TEXT:-} severity=${ARG_SEVERITY:-} link=${ARG_LINK:-}
-	send "${ARG_CHANNELS:-${SETTING_DEFAULT:-}}"
+	ack=${ARG_ACK:-} resolve=${ARG_RESOLVE:-} addr=${ARG_TO:-} chans=${ARG_CHANNELS:-${SETTING_DEFAULT:-}} attach=${ARG_FILES:-}
+	[ -n "$resolve" ] || resolve=$ack
+	case $addr in
+	*://*) # a channel of the person's own: only that one, if this source allows it
+		[ "${SETTING_OWN:-}" = yes ] || { echo "this source doesn't send to people's own channels: its Own channels setting is off" >&2; exit 2; }
+		case $addr in *[[:space:][:cntrl:]]*) echo "the address can't have spaces" >&2; exit 2 ;; esac
+		SETTING_CHANNELS="own: $addr" addr= chans=own ;;
+	esac
+	send "$chans"
 	exit ;;
 test)
-	title="UniDash test notification" text="If you can read this, this channel works." severity=info link=
+	title="UniDash test notification" text="If you can read this, this channel works." severity=info link= ack= resolve= addr= attach=
 	send ""
 	exit ;;
 '') ;;

@@ -1,13 +1,14 @@
 {
   "name": "Scheduler",
-  "version": "2.3.0",
-  "description": "Rules that run by themselves: when a time comes, on a repeating schedule or a weekly plan, when data changes, or as alerts on log queries (each series firing on its own, pending, firing and resolved), and if conditions on live data, the time or the day hold, it presses buttons of other server sources, waits, shows notices and sends them through the notify module, by routes (grouped, repeated), with silences and quiet hours. Admins build rules in the widget's editor. Set Runs as below to limit what it may press and query; everything it presses shows in the audit log.",
+  "version": "2.4.0",
+  "description": "Rules that run by themselves: when a time comes, on a repeating schedule or a weekly plan, when data changes, or as alerts on log queries (each series firing on its own, pending, firing and resolved), and if conditions on live data, the time or the day hold, it presses buttons of other server sources, waits, shows notices and sends them through the notify module, by routes (grouped, repeated, or paging an on-call escalation chain), with silences and quiet hours. Admins build rules in the widget's editor. Set Runs as below to limit what it may press and query; everything it presses shows in the audit log.",
   "runs": ["server"],
   "capabilities": ["control"],
   "size": [6, 4],
   "widgets": [
     { "name": "rules", "label": "Scheduler", "description": "Rules with their state, the history of runs, notices, and alerting: routes, silences and quiet hours" },
-    { "name": "alerts", "label": "Alerts", "description": "The alerts of rules on log queries: firing first, then pending and resolved", "size": [4, 4], "min": [3, 2] }
+    { "name": "alerts", "label": "Alerts", "description": "The alerts of rules on log queries: firing first, then pending and resolved", "size": [4, 4], "min": [3, 2],
+      "report": [{ "element": "list", "rows": "rules", "empty": "No rules yet", "item": { "label": "{name}", "sub": "{result}", "value": "{state}", "tone": "{state}", "tones": { "firing": "bad", "broken": "bad", "pending": "warn", "running": "accent", "met": "good", "watching": "good", "waiting": "neutral", "done": "neutral", "paused": "off", "disabled": "off" } } }] }
   ],
   "settings": [
     { "key": "rules", "label": "Rules", "lines": true, "role": "server",
@@ -18,5 +19,11 @@
     { "name": "pause", "label": "Pause a rule" },
     { "name": "resume", "label": "Resume a rule" },
     { "name": "skip", "label": "Skip a rule's next run" }
+  ],
+  "report": [
+    { "element": "list", "rows": "rules", "empty": "No rules yet",
+      "item": { "label": "{name}", "sub": "{sentence}", "value": "{state}", "tone": "{state}", "tones": { "firing": "bad", "broken": "bad", "pending": "warn", "running": "accent", "met": "good", "watching": "good", "waiting": "neutral", "done": "neutral", "paused": "off", "disabled": "off" } } },
+    { "element": "table", "rows": "history", "empty": "No runs yet",
+      "columns": [{ "key": "t", "label": "When", "format": "time" }, { "key": "name", "label": "Rule" }, { "key": "why", "label": "Why" }, { "key": "ok", "label": "Result", "type": "check" }] }
   ]
 }

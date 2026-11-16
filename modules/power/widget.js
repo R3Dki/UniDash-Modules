@@ -1,25 +1,15 @@
-import { h, addStyle } from '/static/app.js';
+import * as ui from '/static/ui.js';
 
-addStyle(`
-w-power { display: grid; gap: 0.6rem; align-content: start; }
-w-power .state { margin: 0; font-size: 1.4rem; font-weight: 600; display: flex; align-items: center; gap: 0.5rem; }
-w-power .state::before { content: ""; width: 0.7rem; height: 0.7rem; border-radius: 50%; background: #777; }
-w-power .state.on::before { background: #5fd38d; }
-w-power .state.off::before { background: #ff8a7a; }
-w-power .buttons { display: flex; flex-wrap: wrap; gap: 0.4rem; }
-`);
-
+// Whether the PC is on, and its buttons (Turn on, Shut down, Restart) for viewers who may press them.
 export default class extends HTMLElement {
   connectedCallback() {
-    if (!this.firstChild) this.push({});
+    if (this.state) return; // it can be moved, and so connected again
+    this.state = ui.indicator(null, { label: 'Unknown', size: 14 });
+    this.append(ui.col(ui.text(this.state, { size: 'lg', weight: 600 }), ui.actions(this)));
   }
 
   push(d) {
-    const state = d.online === true ? 'on' : d.online === false ? 'off' : '';
-    this.replaceChildren(...[
-      h('p', { class: 'state ' + state }, { on: 'On', off: 'Off' }[state] || 'Unknown'),
-      this.canControl && h('div', { class: 'buttons' }, (this.manifest.actions || []).filter(a => !a.hidden)
-        .map(a => h('button', { onclick: () => this.act(a.name) }, a.label || a.name))),
-    ].filter(Boolean));
+    this.connectedCallback();
+    this.state.set(d.online === true ? 'good' : d.online === false ? 'bad' : 'off', { true: 'On', false: 'Off' }[d.online] || 'Unknown');
   }
 }

@@ -1,0 +1,56 @@
+{
+  "name": "Load test",
+  "version": "1.0.0",
+  "description": "Load tests from this machine: virtual users in stages (ramp up, hold, ramp down) making HTTP requests with checks, think time and values carried from one answer to the next, and thresholds that make a run pass or fail. Start and stop runs from the widget or a rule; they stream requests a second, errors, latency and users while they run. Most users and Longest run keep a small machine from flattening itself.",
+  "capabilities": ["network"],
+  "keep": 900,
+  "size": [6, 5],
+  "min": [4, 3],
+  "settings": [
+    { "key": "scenario", "label": "Scenario", "lines": true,
+      "hint": "What Start runs, as JSON: {\"vus\": 10, \"duration\": 60, \"requests\": [{\"url\": \"https://example.com/\"}], \"thresholds\": {\"p95\": 0.5, \"errors\": 0.01}}, or stages instead of vus and duration (docs/checks.md). A start pressed with a scenario argument runs that instead" },
+    { "key": "secrets", "label": "Secrets", "lines": true, "secret": true,
+      "hint": "One per line as name=value, used as ${name} in the scenario, for tokens and passwords. Empty means none" },
+    { "key": "max_users", "label": "Most users", "hint": "Default 50: the most virtual users a run may have on this machine. Raise it on machines that can take it" },
+    { "key": "max_duration", "label": "Longest run", "hint": "Default 600 seconds (10 minutes): the longest a run may last" }
+  ],
+  "actions": [
+    { "name": "start", "label": "Start", "confirm": true },
+    { "name": "stop", "label": "Stop" }
+  ],
+  "report": [
+    {"element": "row", "items": [{"element": "badge", "value": "state", "map": {"idle": "Idle", "running": "Running", "passed": "Passed", "failed": "Failed", "stopped": "Stopped", "*": "—"}, "tones": {"running": "accent", "passed": "good", "failed": "bad", "stopped": "warn", "*": "neutral"}}, {"element": "text", "text": "{scenario}", "muted": true, "when": "scenario"}]},
+    {"element": "grid", "n": 4, "items": [{"element": "stat", "label": "Users", "value": "users"}, {"element": "stat", "label": "Requests/s", "value": "rps"}, {"element": "stat", "label": "p95", "value": "p95", "unit": "s"}, {"element": "stat", "label": "Errors", "value": "errors", "bad": 1}]},
+    {"element": "chart", "series": [{"key": "rps", "label": "Requests/s"}, {"key": "users", "label": "Users"}], "min": 0},
+    {"element": "chart", "series": [{"key": "p95", "label": "p95"}, {"key": "p99", "label": "p99"}], "unit": "s", "min": 0},
+    {"element": "table", "rows": "thresholds", "when": "thresholds", "columns": [{"key": "name", "label": "Threshold"}, {"key": "limit", "label": "Limit"}, {"key": "value", "label": "Value"}, {"key": "ok", "label": "Result", "type": "check"}]}
+  ],
+  "history": { "key": ["scenario"] },
+  "table": {
+    "scenario": "text",
+    "state": "text",
+    "users": "int",
+    "rps": "real",
+    "errors": "int",
+    "p50": "real",
+    "p95": "real",
+    "p99": "real",
+    "checks": "real"
+  },
+  "tables": {
+    "runs": {
+      "scenario": "text",
+      "state": "text",
+      "passed": "bool",
+      "duration": "real",
+      "users": "int",
+      "requests": "int",
+      "error_share": "real",
+      "rps": "real",
+      "p50": "real",
+      "p95": "real",
+      "p99": "real",
+      "checks": "real"
+    }
+  }
+}

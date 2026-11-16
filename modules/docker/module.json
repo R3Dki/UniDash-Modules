@@ -11,5 +11,6 @@
     { "key": "since", "label": "Past logs to take the first time",
       "hint": "Like 30m or 24h. Empty: containers it hasn't seen before start from now; ones it has seen carry on where they stopped." }
   ],
-  "logs": { "labels": { "container": "", "image": "", "compose_project": "", "compose_service": "", "stream": "" } }
+  "logs": { "labels": { "container": "", "image": "", "compose_project": "", "compose_service": "", "stream": "" } },
+  "report": [{ "element": "logs", "source": "container" }]
 }

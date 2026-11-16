@@ -17,5 +17,8 @@
     { "name": "reboot", "label": "Restart", "confirm": true },
     { "name": "check", "label": "Check network", "hidden": true }
   ],
-  "table": { "online": "bool" }
+  "table": { "online": "bool" },
+  "report": [
+    { "element": "indicator", "value": "online", "map": { "true": "On", "false": "Off", "*": "Unknown" }, "tones": { "true": "good", "false": "bad", "*": "off" } }
+  ]
 }
