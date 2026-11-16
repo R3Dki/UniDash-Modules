@@ -39,17 +39,18 @@ Docker Engine on Linux needs `--add-host=host.docker.internal:host-gateway` (Com
 receiver must listen there or on all addresses (the defaults), not on `127.0.0.1`.
 
 OpenTelemetry Collector, traces over gRPC and logs over HTTP (either works for both; `encoding: json` works too
-over HTTP; for basic auth, use the `basicauth` extension's `client_auth` with the key as password):
+over HTTP; for basic auth, use the `basicauth` extension's `client_auth` with the key as password). Collectors before
+0.144 call these exporters `otlp` and `otlphttp`, which later ones still take:
 
 ```yaml
 exporters:
-  otlp/unidash:
+  otlp_grpc/unidash:
     endpoint: 192.168.1.10:4317
     tls:
       insecure: true
     headers:
       authorization: "Bearer KEY"
-  otlphttp/unidash:
+  otlp_http/unidash:
     endpoint: http://192.168.1.10:4318
     headers:
       Authorization: "Bearer KEY"
@@ -57,10 +58,10 @@ service:
   pipelines:
     traces:
       receivers: [otlp]
-      exporters: [otlp/unidash]
+      exporters: [otlp_grpc/unidash]
     logs:
       receivers: [otlp, filelog]
-      exporters: [otlphttp/unidash]
+      exporters: [otlp_http/unidash]
 ```
 
 Grafana Alloy (`otelcol.exporter.otlphttp` with `endpoint = "http://192.168.1.10:4318"` for HTTP):
