@@ -1,0 +1,13 @@
+{
+  "name": "Zipkin",
+  "version": "1.0.0",
+  "description": "Takes Zipkin spans (v2 JSON and protobuf, v1 JSON) from Zipkin clients like Brave and zipkin-js, and from OpenTelemetry's Zipkin exporter, on its own port, into the log store.",
+  "capabilities": ["network"],
+  "runs": ["server"],
+  "keep": 1,
+  "settings": [
+    { "key": "listen", "label": "Listen on", "hint": "Default :9411" },
+    { "key": "key", "label": "Push key", "hint": "Clients send it as a bearer token (Authorization: Bearer KEY) or a basic auth password. Empty: anyone who can reach the port can push", "secret": true }
+  ],
+  "traces": {}
+}

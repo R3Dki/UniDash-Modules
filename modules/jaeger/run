@@ -1,0 +1,6 @@
+#!/bin/sh
+# Listens on its own ports and prints the spans it receives (unidash receive jaeger).
+# The push key reaches unidash as $SETTING_KEY, so it never shows in the process list.
+set -eu
+exec "$UNIDASH_BIN" receive jaeger ${SETTING_LISTEN:+-listen="$SETTING_LISTEN"} ${SETTING_GRPC:+-grpc="$SETTING_GRPC"} \
+  ${SETTING_COMPACT:+-compact="$SETTING_COMPACT"} ${SETTING_BINARY:+-binary="$SETTING_BINARY"}

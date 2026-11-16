@@ -1,5 +1,5 @@
 #!/bin/sh
-# Listens on its own port and prints what it receives as log lines (unidash receive otlp).
+# Listens on its own ports and prints what it receives as log lines, spans and profiles (unidash receive otlp).
 # The push key reaches unidash as $SETTING_KEY, so it never shows in the process list.
 set -eu
-exec "$UNIDASH_BIN" receive otlp ${SETTING_LISTEN:+-listen="$SETTING_LISTEN"} ${SETTING_LABELS:+-labels="$SETTING_LABELS"}
+exec "$UNIDASH_BIN" receive otlp ${SETTING_LISTEN:+-listen="$SETTING_LISTEN"} ${SETTING_GRPC:+-grpc="$SETTING_GRPC"} ${SETTING_LABELS:+-labels="$SETTING_LABELS"}

@@ -1,0 +1,16 @@
+{
+  "name": "Jaeger",
+  "version": "1.0.0",
+  "description": "Takes Jaeger spans from Jaeger clients (Thrift over UDP or HTTP) and Jaeger agents or collectors (gRPC), on its own ports, into the log store.",
+  "capabilities": ["network"],
+  "runs": ["server"],
+  "keep": 1,
+  "settings": [
+    { "key": "listen", "label": "Listen on", "hint": "Default :14268, Thrift over HTTP (POST /api/traces)" },
+    { "key": "grpc", "label": "gRPC on", "hint": "Default :14250; off for none" },
+    { "key": "compact", "label": "UDP compact on", "hint": "Default :6831, Thrift compact, what most Jaeger clients send; off for none" },
+    { "key": "binary", "label": "UDP binary on", "hint": "Default :6832, Thrift binary (Node.js clients); off for none" },
+    { "key": "key", "label": "Push key", "hint": "HTTP and gRPC clients send it as a bearer token (Authorization: Bearer KEY) or a basic auth password; UDP has no key, so limit who can send with a firewall or turn those ports off. Empty: anyone who can reach the ports can push", "secret": true }
+  ],
+  "traces": {}
+}

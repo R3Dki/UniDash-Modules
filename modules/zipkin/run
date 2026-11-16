@@ -1,0 +1,5 @@
+#!/bin/sh
+# Listens on its own port and prints the spans it receives (unidash receive zipkin).
+# The push key reaches unidash as $SETTING_KEY, so it never shows in the process list.
+set -eu
+exec "$UNIDASH_BIN" receive zipkin ${SETTING_LISTEN:+-listen="$SETTING_LISTEN"}

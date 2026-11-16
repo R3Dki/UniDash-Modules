@@ -9,18 +9,21 @@ modules/
   docker/      Docker and Podman container logs
   files/       log files, through rotation, with multi-line entries
   influxdb/    InfluxDB queries: Flux, InfluxQL and SQL
+  jaeger/      Jaeger spans: Thrift over UDP and HTTP, and gRPC
   jsonapi/     any JSON API, with paths to pick values out
   logs/        the systemd journal
   loki/        logs pushed with Loki's API (Promtail, Alloy, Fluent Bit, Vector, Docker's Loki driver)
   notify/      notifications: ntfy, Telegram, email, Discord, Slack, Matrix, Pushover, Gotify, webhooks
-  otlp/        OpenTelemetry logs over HTTP
+  otlp/        OpenTelemetry logs, traces and profiles, over HTTP and gRPC
   power/       Wake-on-LAN, shut down and restart
   prometheus/  PromQL from Prometheus, VictoriaMetrics, Mimir or Thanos
+  pyroscope/   profiles pushed with Pyroscope's API: Pyroscope's SDKs and Grafana Alloy
   scheduler/   rules that press buttons and alert on log queries: once, on a schedule, on a weekly plan or when data changes
   sql/         read-only queries on PostgreSQL, MySQL, MariaDB or SQLite
   syslog/      syslog from routers, NAS boxes, firewalls (RFC 5424 and BSD, UDP and TCP)
   system/      CPU, memory, disk, load, uptime and temperatures
   weather/     current weather and a 5-day forecast
+  zipkin/      Zipkin spans: v2 JSON and protobuf, v1 JSON
 ```
 
 | Module | Runs on | Can | Needs |
@@ -28,6 +31,7 @@ modules/
 | `docker` | server and agents | read | a Docker or Podman socket |
 | `files` | server and agents | read | |
 | `influxdb` | server | network | `python3` |
+| `jaeger` | server | network | |
 | `jsonapi` | server | network | `python3` |
 | `logs` | server and agents | read | `journalctl` |
 | `loki` | server | network | |
@@ -35,13 +39,15 @@ modules/
 | `otlp` | server | network | |
 | `power` | server and agents | power, network | |
 | `prometheus` | server | network | `python3` |
+| `pyroscope` | server | network | |
 | `scheduler` | server | control | |
 | `sql` | server | network | `python3`, and `psql`, `mysql` or `sqlite3` |
 | `syslog` | server | network | |
 | `system` | server and agents | read | `awk`, `df` |
 | `weather` | server and agents | network | `curl` |
+| `zipkin` | server | network | |
 
-The log modules (`docker`, `files`, `logs`, `loki`, `otlp`, `syslog`) send their lines to UniDash's log store, to search with LogQL in *Explore logs*; each folder's README.md says how to set it up.
+The log modules (`docker`, `files`, `logs`, `loki`, `otlp`, `syslog`) send their lines to UniDash's log store, to search with LogQL in *Explore logs*; each folder's README.md says how to set it up. The trace modules (`otlp`, `zipkin`, `jaeger`) keep spans there too, to search with TraceQL in *Explore → Traces*. The profile modules (`otlp`, `pyroscope`) keep profiles there, to see as flame graphs in *Explore → Profiles* and from Grafana's Pyroscope data source.
 
 The data-source modules (`prometheus`, `influxdb`, `sql`, `jsonapi`) poll queries into a live widget and into the log store as values to chart with LogQL (`avg_over_time({feed="server/prom", name="cpu"} | unwrap value [5m])`), and answer queries over a time range through their hidden `query` action, in the shape of UniDash's `/api/query`.
 

@@ -1,0 +1,13 @@
+{
+  "name": "Pyroscope",
+  "version": "1.0.0",
+  "description": "Takes profiles pushed with Pyroscope's API (pprof and folded stacks from Pyroscope's SDKs, and Grafana Alloy's pyroscope.write) on its own port, into the log store.",
+  "capabilities": ["network"],
+  "runs": ["server"],
+  "keep": 1,
+  "settings": [
+    { "key": "listen", "label": "Listen on", "hint": "Default :4040" },
+    { "key": "key", "label": "Push key", "hint": "Senders send it as a bearer token (Authorization: Bearer KEY) or a basic auth password. Empty: anyone who can reach the port can push", "secret": true }
+  ],
+  "profiles": { "labels": { "env": "", "region": "", "namespace": "", "instance": "" } }
+}
