@@ -1,0 +1,12 @@
+{
+  "cases": [
+    { "name": "reports the machine", "settings": { "every": "1" }, "for": "5s",
+      "expect": { "fields": ["host", "load.0", "uptime", "memTotal", "diskTotal"],
+        "match": { "cpu": "^[0-9]+(\\.[0-9])?$", "mem": "^[0-9]+(\\.[0-9])?$", "disk": "^[0-9]+(\\.[0-9])?$" } } },
+    { "name": "reports every part", "settings": { "every": "1" }, "for": "5s",
+      "expect": { "fields": ["cores.0.name", "coreUse.0", "memory.total", "memory.available", "swap.total", "filesystems.0.mount",
+        "filesystems.0.use", "net.0.name", "procs", "info.os.name", "info.kernel", "info.arch", "info.cpus.0.model"] } },
+    { "name": "a bad interval falls back to the default", "settings": { "every": "soon" }, "for": "5s",
+      "expect": { "fields": ["cpu", "mem"] } }
+  ]
+}

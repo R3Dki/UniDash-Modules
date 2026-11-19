@@ -1,0 +1,8 @@
+Package: a
+Status: install ok installed
+
+Package: b
+Status: deinstall ok config-files
+
+Package: c
+Status: install ok installed

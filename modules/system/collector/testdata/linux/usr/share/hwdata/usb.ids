@@ -1,0 +1,5 @@
+# usb.ids snippet
+8086  Intel Corp.
+	0001  AnyPoint (TM) Home Network 1.6 Mbps Wireless Adapter
+8087  Intel Corp.
+	0a2a  Bluetooth wireless interface

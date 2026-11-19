@@ -1,17 +1,21 @@
 {
+  "api": 1,
   "name": "System",
-  "version": "1.1.0",
-  "description": "CPU, memory, disk, load, uptime, and the CPU, GPU and disk temperatures.",
-  "capabilities": ["read"],
-  "requires": ["awk", "df"],
-  "size": [4, 3],
-  "widgets": [
-    { "name": "overview", "label": "Overview", "description": "CPU, memory, disk, temperatures and uptime. Grows and shrinks with its card.", "min": [3, 3], "scale": "zoom" },
-    { "name": "history", "label": "CPU and memory", "description": "CPU and memory use as a live chart that fills its card", "size": [6, 3], "min": [3, 2],
-      "report": [{ "element": "chart", "series": [{ "key": "cpu", "label": "CPU" }, { "key": "mem", "label": "Memory" }], "unit": "%", "min": 0, "max": 100, "curve": "smooth" }] }
+  "version": "2.0.0",
+  "description": "Everything about a machine: CPU and each core, memory and swap, every drive, filesystem and network interface, GPUs, sensors, batteries, and what it is: system, firmware, CPUs, memory modules and displays.",
+  "capabilities": [
+    "read"
+  ],
+  "size": [
+    4,
+    3
   ],
   "settings": [
-    { "key": "every", "label": "Seconds between updates", "hint": "Default 2" }
+    {
+      "key": "every",
+      "label": "Seconds between updates",
+      "hint": "Default 2; decimals work"
+    }
   ],
   "table": {
     "host": "text",
@@ -28,13 +32,1489 @@
     "uptime": "int",
     "temps.cpu": "real",
     "temps.gpu": "real",
-    "temps.disk": "real"
+    "temps.disk": "real",
+    "procs": "int",
+    "threads": "int",
+    "users": "int",
+    "memory.available": "int",
+    "memory.cached": "int",
+    "swap.used": "int",
+    "swap.use": "real"
   },
-  "report": [
-    { "element": "bar", "label": "CPU", "value": "cpu", "detail": "{cpu|0}% · load {load.0}" },
-    { "element": "bar", "label": "Memory", "value": "mem", "detail": "{memUsed|kb} / {memTotal|kb}" },
-    { "element": "bar", "label": "Disk", "value": "disk", "detail": "{diskUsed|kb} / {diskTotal|kb}" },
-    { "element": "keyValue", "value": "temps", "format": "0", "unit": "°C", "when": "temps" },
-    { "element": "row", "items": [{ "element": "text", "text": "{host}", "muted": true, "size": "sm" }, { "element": "text", "text": "up {uptime|duration}", "muted": true, "size": "sm" }] }
+  "tables": {
+    "filesystems": {
+      "from": "filesystems",
+      "columns": {
+        "mount": "text",
+        "type": "text",
+        "used": "int",
+        "size": "int",
+        "use": "real"
+      }
+    },
+    "drives": {
+      "from": "drives",
+      "columns": {
+        "name": "text",
+        "read": "int",
+        "write": "int",
+        "iops": "real",
+        "busy": "real",
+        "temp": "real"
+      }
+    },
+    "net": {
+      "from": "net",
+      "columns": {
+        "name": "text",
+        "rx": "int",
+        "tx": "int"
+      }
+    },
+    "gpus": {
+      "from": "gpus",
+      "columns": {
+        "slot": "text",
+        "model": "text",
+        "busy": "real",
+        "temp": "real",
+        "power": "real",
+        "vramUsed": "int",
+        "mhz": "int"
+      }
+    },
+    "batteries": {
+      "from": "batteries",
+      "columns": {
+        "name": "text",
+        "percent": "real",
+        "power": "real"
+      }
+    }
+  },
+  "history": {
+    "key": [
+      "filesystems/mount",
+      "drives/name",
+      "net/name",
+      "gpus/slot",
+      "batteries/name"
+    ]
+  },
+  "widgets": [
+    {
+      "name": "overview",
+      "label": "Overview",
+      "description": "CPU, memory, disk, temperatures and uptime, as bars, gauges or tiles (set in Edit). Grows and shrinks with its card.",
+      "min": [
+        3,
+        3
+      ],
+      "scale": "zoom",
+      "options": [
+        {
+          "key": "style",
+          "label": "Style",
+          "options": [
+            [
+              "bars",
+              "Bars"
+            ],
+            [
+              "gauges",
+              "Gauges"
+            ],
+            [
+              "tiles",
+              "Tiles"
+            ]
+          ],
+          "default": "bars"
+        }
+      ],
+      "layout": [
+        {
+          "element": "col",
+          "when": {
+            "opt.style": "bars"
+          },
+          "items": [
+            {
+              "element": "bar",
+              "label": "CPU",
+              "value": "cpu",
+              "detail": "{cpu|0}% · load {load.0}",
+              "warn": 80,
+              "bad": 95
+            },
+            {
+              "element": "bar",
+              "label": "Memory",
+              "value": "mem",
+              "detail": "{memUsed|kb} / {memTotal|kb}",
+              "warn": 80,
+              "bad": 95
+            },
+            {
+              "element": "bar",
+              "label": "Disk",
+              "value": "disk",
+              "detail": "{diskUsed|kb} / {diskTotal|kb}",
+              "warn": 85,
+              "bad": 95
+            }
+          ]
+        },
+        {
+          "element": "grid",
+          "n": 3,
+          "when": {
+            "opt.style": "gauges"
+          },
+          "items": [
+            {
+              "element": "gauge",
+              "label": "CPU",
+              "value": "cpu",
+              "unit": "%",
+              "warn": 80,
+              "bad": 95
+            },
+            {
+              "element": "gauge",
+              "label": "Memory",
+              "value": "mem",
+              "unit": "%",
+              "warn": 80,
+              "bad": 95
+            },
+            {
+              "element": "gauge",
+              "label": "Disk",
+              "value": "disk",
+              "unit": "%",
+              "warn": 85,
+              "bad": 95
+            }
+          ]
+        },
+        {
+          "element": "grid",
+          "n": 3,
+          "when": {
+            "opt.style": "tiles"
+          },
+          "items": [
+            {
+              "element": "col",
+              "items": [
+                {
+                  "element": "stat",
+                  "label": "CPU",
+                  "value": "cpu",
+                  "unit": "%",
+                  "digits": 0,
+                  "sub": "load {load.0}"
+                },
+                {
+                  "element": "sparkline",
+                  "value": "cpu"
+                }
+              ]
+            },
+            {
+              "element": "col",
+              "items": [
+                {
+                  "element": "stat",
+                  "label": "Memory",
+                  "value": "mem",
+                  "unit": "%",
+                  "digits": 0,
+                  "sub": "{memUsed|kb}"
+                },
+                {
+                  "element": "sparkline",
+                  "value": "mem"
+                }
+              ]
+            },
+            {
+              "element": "col",
+              "items": [
+                {
+                  "element": "stat",
+                  "label": "Disk",
+                  "value": "disk",
+                  "unit": "%",
+                  "digits": 0,
+                  "sub": "{diskUsed|kb}"
+                },
+                {
+                  "element": "sparkline",
+                  "value": "disk"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "element": "row",
+          "when": "temps",
+          "items": [
+            {
+              "element": "text",
+              "text": "CPU {temps.cpu|0}°C",
+              "size": "sm",
+              "when": "temps.cpu"
+            },
+            {
+              "element": "text",
+              "text": "GPU {temps.gpu|0}°C",
+              "size": "sm",
+              "when": "temps.gpu"
+            },
+            {
+              "element": "text",
+              "text": "Disk {temps.disk|0}°C",
+              "size": "sm",
+              "when": "temps.disk"
+            }
+          ]
+        },
+        {
+          "element": "text",
+          "text": "{host} · up {uptime|duration}",
+          "muted": true,
+          "size": "sm"
+        }
+      ]
+    },
+    {
+      "name": "info",
+      "label": "System info",
+      "description": "What the machine is: system, kernel, board, firmware, CPUs, GPUs, memory, displays and devices, like fastfetch shows.",
+      "size": [
+        5,
+        5
+      ],
+      "min": [
+        3,
+        3
+      ],
+      "options": [
+        {
+          "key": "sections",
+          "label": "Show",
+          "multiple": true,
+          "options": [
+            [
+              "system",
+              "System"
+            ],
+            [
+              "hardware",
+              "Board and firmware"
+            ],
+            [
+              "cpu",
+              "CPUs"
+            ],
+            [
+              "gpu",
+              "GPUs"
+            ],
+            [
+              "memory",
+              "Memory"
+            ],
+            [
+              "displays",
+              "Displays"
+            ],
+            [
+              "devices",
+              "Other devices"
+            ]
+          ],
+          "default": [
+            "system",
+            "cpu",
+            "gpu",
+            "memory",
+            "displays"
+          ]
+        }
+      ],
+      "layout": [
+        {
+          "element": "col",
+          "when": {
+            "opt.sections": "system"
+          },
+          "items": [
+            {
+              "element": "keyValue",
+              "items": [
+                [
+                  "OS",
+                  "{info.os.name}"
+                ],
+                [
+                  "Host",
+                  "{info.hostname}"
+                ],
+                [
+                  "Kernel",
+                  "{info.kernel} ({info.arch})"
+                ],
+                [
+                  "Uptime",
+                  "{uptime|duration}"
+                ],
+                [
+                  "Init",
+                  "{info.init}"
+                ],
+                [
+                  "Locale",
+                  "{info.locale}"
+                ],
+                [
+                  "Time zone",
+                  "{info.timezone}"
+                ],
+                [
+                  "Processes",
+                  "{procs|0}, {threads|0} threads"
+                ],
+                [
+                  "Users",
+                  "{users|0}"
+                ],
+                [
+                  "Packages",
+                  "{info.packagesText}"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "element": "keyValue",
+          "when": {
+            "opt.sections": "hardware"
+          },
+          "items": [
+            [
+              "Product",
+              "{info.product.vendor} {info.product.name}"
+            ],
+            [
+              "Board",
+              "{info.board.vendor} {info.board.name}"
+            ],
+            [
+              "Chassis",
+              "{info.chassis.type}"
+            ],
+            [
+              "BIOS",
+              "{info.bios.vendor} {info.bios.version} ({info.bios.date})"
+            ]
+          ]
+        },
+        {
+          "element": "list",
+          "when": {
+            "opt.sections": "cpu"
+          },
+          "rows": "info.cpus",
+          "item": {
+            "label": "{model}",
+            "sub": "{cores} cores, {threads} threads",
+            "value": "{maxMHz|0} MHz"
+          }
+        },
+        {
+          "element": "list",
+          "when": {
+            "opt.sections": "gpu"
+          },
+          "rows": "gpus",
+          "empty": "No GPU found",
+          "item": {
+            "label": "{model}",
+            "sub": "{driver}",
+            "value": "{vram|bytes}"
+          }
+        },
+        {
+          "element": "col",
+          "when": {
+            "opt.sections": "memory"
+          },
+          "items": [
+            {
+              "element": "keyValue",
+              "items": [
+                [
+                  "Memory",
+                  "{memory.used|bytes} / {memory.total|bytes} ({memory.use}%)"
+                ],
+                [
+                  "Swap",
+                  "{swap.used|bytes} / {swap.total|bytes}"
+                ]
+              ]
+            },
+            {
+              "element": "list",
+              "when": "info.memoryModules",
+              "rows": "info.memoryModules",
+              "item": {
+                "label": "{slot}",
+                "sub": "{maker} {part}",
+                "value": "{size|bytes} {type} {speed} MT/s"
+              }
+            }
+          ]
+        },
+        {
+          "element": "list",
+          "when": {
+            "opt.sections": "displays"
+          },
+          "rows": "info.displays",
+          "empty": "No display connected",
+          "item": {
+            "label": "{monitor}",
+            "sub": "{name}",
+            "value": "{width}×{height} @ {refresh|0} Hz"
+          }
+        },
+        {
+          "element": "col",
+          "when": {
+            "opt.sections": "devices"
+          },
+          "items": [
+            {
+              "element": "keyValue",
+              "when": "info.tpm",
+              "items": [
+                [
+                  "TPM",
+                  "{info.tpm}"
+                ]
+              ]
+            },
+            {
+              "element": "list",
+              "when": "info.sound",
+              "rows": "info.sound",
+              "item": {
+                "label": "{name}",
+                "sub": "Sound · {driver}"
+              }
+            },
+            {
+              "element": "list",
+              "when": "info.bluetooth",
+              "rows": "info.bluetooth",
+              "item": {
+                "label": "{model}",
+                "sub": "Bluetooth · {maker}"
+              }
+            },
+            {
+              "element": "list",
+              "when": "info.cameras",
+              "rows": "info.cameras",
+              "item": {
+                "label": "{name}",
+                "sub": "Camera · {device}"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "cpu",
+      "label": "CPU",
+      "description": "Total use, load and each core's use.",
+      "size": [
+        4,
+        3
+      ],
+      "min": [
+        3,
+        2
+      ],
+      "layout": [
+        {
+          "element": "bar",
+          "label": "CPU",
+          "value": "cpu",
+          "detail": "{cpu|0}% · load {load.0}, {load.1}, {load.2}",
+          "warn": 80,
+          "bad": 95
+        },
+        {
+          "element": "columns",
+          "value": "coreUse"
+        },
+        {
+          "element": "text",
+          "text": "{info.cpus.0.model} · {procs|0} processes",
+          "muted": true,
+          "size": "sm"
+        }
+      ]
+    },
+    {
+      "name": "memory",
+      "label": "Memory",
+      "description": "Memory and swap, with every figure the kernel gives.",
+      "size": [
+        4,
+        5
+      ],
+      "min": [
+        3,
+        2
+      ],
+      "options": [
+        {
+          "key": "details",
+          "label": "Every figure",
+          "type": "bool",
+          "default": true
+        }
+      ],
+      "layout": [
+        {
+          "element": "bar",
+          "label": "Memory",
+          "value": "memory.use",
+          "detail": "{memory.used|bytes} / {memory.total|bytes}",
+          "warn": 80,
+          "bad": 95
+        },
+        {
+          "element": "bar",
+          "label": "Swap",
+          "value": "swap.use",
+          "detail": "{swap.used|bytes} / {swap.total|bytes}",
+          "warn": 50,
+          "bad": 80,
+          "when": "swap.total"
+        },
+        {
+          "element": "keyValue",
+          "when": "opt.details",
+          "items": [
+            [
+              "Available",
+              "{memory.available|bytes}"
+            ],
+            [
+              "Cached",
+              "{memory.cached|bytes}"
+            ],
+            [
+              "Buffers",
+              "{memory.buffers|bytes}"
+            ],
+            [
+              "Shared",
+              "{memory.shared|bytes}"
+            ],
+            [
+              "Slab",
+              "{memory.slab|bytes}"
+            ],
+            [
+              "Reclaimable",
+              "{memory.reclaimable|bytes}"
+            ],
+            [
+              "Dirty",
+              "{memory.dirty|bytes}"
+            ],
+            [
+              "Committed",
+              "{memory.committed|bytes}"
+            ],
+            [
+              "Free",
+              "{memory.free|bytes}"
+            ]
+          ]
+        },
+        {
+          "element": "list",
+          "when": "zram",
+          "rows": "zram",
+          "item": {
+            "label": "{name}",
+            "sub": "{algorithm}, {ratio}× compressed",
+            "value": "{data|bytes} in {used|bytes}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "disks",
+      "label": "Disks",
+      "description": "Every filesystem and drive: space, reads, writes and temperature.",
+      "size": [
+        6,
+        4
+      ],
+      "min": [
+        4,
+        2
+      ],
+      "layout": [
+        {
+          "element": "table",
+          "rows": "filesystems",
+          "columns": [
+            {
+              "key": "mount",
+              "label": "Mount"
+            },
+            {
+              "key": "type",
+              "label": "Type"
+            },
+            {
+              "key": "used",
+              "label": "Used",
+              "format": "bytes"
+            },
+            {
+              "key": "size",
+              "label": "Size",
+              "format": "bytes"
+            },
+            {
+              "key": "use",
+              "label": "Use",
+              "unit": "%"
+            }
+          ]
+        },
+        {
+          "element": "table",
+          "rows": "drives",
+          "columns": [
+            {
+              "key": "name",
+              "label": "Drive"
+            },
+            {
+              "key": "model",
+              "label": "Model"
+            },
+            {
+              "key": "read",
+              "label": "Read/s",
+              "format": "bytes"
+            },
+            {
+              "key": "write",
+              "label": "Write/s",
+              "format": "bytes"
+            },
+            {
+              "key": "busy",
+              "label": "Busy",
+              "unit": "%"
+            },
+            {
+              "key": "temp",
+              "label": "Temp",
+              "unit": "°C"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "network",
+      "label": "Network",
+      "description": "Each interface's state, addresses and traffic, the gateway and DNS.",
+      "size": [
+        6,
+        3
+      ],
+      "min": [
+        4,
+        2
+      ],
+      "layout": [
+        {
+          "element": "table",
+          "rows": "net",
+          "columns": [
+            {
+              "key": "name",
+              "label": "Interface"
+            },
+            {
+              "key": "state",
+              "label": "State",
+              "type": "badge",
+              "tones": {
+                "up": "good",
+                "down": "bad",
+                "*": "neutral"
+              }
+            },
+            {
+              "key": "ipv4",
+              "label": "IPv4",
+              "format": "join"
+            },
+            {
+              "key": "rx",
+              "label": "In/s",
+              "format": "bytes"
+            },
+            {
+              "key": "tx",
+              "label": "Out/s",
+              "format": "bytes"
+            },
+            {
+              "key": "speed",
+              "label": "Mb/s"
+            }
+          ]
+        },
+        {
+          "element": "text",
+          "text": "Gateway {route.gateway} via {route.iface} · DNS {dns|join}",
+          "muted": true,
+          "size": "sm",
+          "when": "route"
+        }
+      ]
+    },
+    {
+      "name": "gpus",
+      "label": "GPUs",
+      "description": "Each GPU's use, video memory, temperature, power and clock.",
+      "size": [
+        6,
+        3
+      ],
+      "min": [
+        3,
+        2
+      ],
+      "layout": [
+        {
+          "element": "table",
+          "rows": "gpus",
+          "empty": "No GPU found",
+          "columns": [
+            {
+              "key": "model",
+              "label": "GPU"
+            },
+            {
+              "key": "busy",
+              "label": "Use",
+              "unit": "%"
+            },
+            {
+              "key": "vramUsed",
+              "label": "VRAM",
+              "format": "bytes"
+            },
+            {
+              "key": "temp",
+              "label": "Temp",
+              "unit": "°C"
+            },
+            {
+              "key": "power",
+              "label": "Power",
+              "unit": "W"
+            },
+            {
+              "key": "mhz",
+              "label": "MHz"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "sensors",
+      "label": "Sensors",
+      "description": "Every temperature, fan, voltage and power reading the machine has.",
+      "size": [
+        4,
+        5
+      ],
+      "min": [
+        3,
+        2
+      ],
+      "layout": [
+        {
+          "element": "table",
+          "rows": "sensors",
+          "columns": [
+            {
+              "key": "chip",
+              "label": "Chip"
+            },
+            {
+              "key": "label",
+              "label": "Sensor"
+            },
+            {
+              "key": "value",
+              "label": "Value"
+            },
+            {
+              "key": "type",
+              "label": "",
+              "map": {
+                "temp": "°C",
+                "fan": "RPM",
+                "in": "V",
+                "power": "W",
+                "curr": "A"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "battery",
+      "label": "Battery",
+      "description": "Charge, state, power draw and time left of each battery.",
+      "size": [
+        3,
+        2
+      ],
+      "min": [
+        2,
+        2
+      ],
+      "layout": [
+        {
+          "element": "list",
+          "rows": "batteries",
+          "empty": "No battery",
+          "item": {
+            "label": "{name} · {status}",
+            "sub": "{power} W · health {health|0}%",
+            "value": "{percent|0}%"
+          }
+        }
+      ]
+    },
+    {
+      "name": "history",
+      "label": "CPU and memory",
+      "description": "CPU and memory use over the dashboard's time range, as a chart that fills its card.",
+      "size": [
+        6,
+        3
+      ],
+      "min": [
+        3,
+        2
+      ],
+      "layout": [
+        {
+          "element": "chart",
+          "series": [
+            {
+              "key": "cpu",
+              "label": "CPU"
+            },
+            {
+              "key": "mem",
+              "label": "Memory"
+            }
+          ],
+          "unit": "%",
+          "min": 0,
+          "max": 100,
+          "curve": "smooth"
+        }
+      ]
+    },
+    {
+      "name": "chart",
+      "label": "Chart",
+      "description": "A chart of what's set in Edit: CPU, memory, disk, swap, load, temperatures, processes, and a line for each filesystem, drive, interface or GPU.",
+      "size": [
+        6,
+        3
+      ],
+      "min": [
+        3,
+        2
+      ],
+      "options": [
+        {
+          "key": "metrics",
+          "label": "Values",
+          "multiple": true,
+          "default": [
+            "cpu",
+            "mem"
+          ],
+          "options": [
+            [
+              "cpu",
+              "CPU %"
+            ],
+            [
+              "mem",
+              "Memory %"
+            ],
+            [
+              "disk",
+              "Disk % (/)"
+            ],
+            [
+              "swap.use",
+              "Swap %"
+            ],
+            [
+              "load.0",
+              "Load"
+            ],
+            [
+              "temps.cpu",
+              "CPU °C"
+            ],
+            [
+              "temps.gpu",
+              "GPU °C"
+            ],
+            [
+              "temps.disk",
+              "Disk °C"
+            ],
+            [
+              "procs",
+              "Processes"
+            ]
+          ]
+        },
+        {
+          "key": "lists",
+          "label": "Also, one line each",
+          "multiple": true,
+          "default": [],
+          "options": [
+            [
+              "fs",
+              "Filesystems, use %"
+            ],
+            [
+              "drives",
+              "Drives, busy %"
+            ],
+            [
+              "netrx",
+              "Interfaces, in"
+            ],
+            [
+              "nettx",
+              "Interfaces, out"
+            ],
+            [
+              "gpus",
+              "GPUs, use %"
+            ],
+            [
+              "gputemp",
+              "GPUs, °C"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "chart_picker",
+      "label": "Chart, viewer picks",
+      "description": "The same chart, with pickers at its top so each viewer chooses what it shows; Edit sets what it starts with.",
+      "size": [
+        6,
+        3
+      ],
+      "min": [
+        3,
+        3
+      ],
+      "options": [
+        {
+          "key": "metrics",
+          "label": "Values",
+          "multiple": true,
+          "default": [
+            "cpu",
+            "mem"
+          ],
+          "options": [
+            [
+              "cpu",
+              "CPU %"
+            ],
+            [
+              "mem",
+              "Memory %"
+            ],
+            [
+              "disk",
+              "Disk % (/)"
+            ],
+            [
+              "swap.use",
+              "Swap %"
+            ],
+            [
+              "load.0",
+              "Load"
+            ],
+            [
+              "temps.cpu",
+              "CPU °C"
+            ],
+            [
+              "temps.gpu",
+              "GPU °C"
+            ],
+            [
+              "temps.disk",
+              "Disk °C"
+            ],
+            [
+              "procs",
+              "Processes"
+            ]
+          ]
+        },
+        {
+          "key": "lists",
+          "label": "Also, one line each",
+          "multiple": true,
+          "default": [],
+          "options": [
+            [
+              "fs",
+              "Filesystems, use %"
+            ],
+            [
+              "drives",
+              "Drives, busy %"
+            ],
+            [
+              "netrx",
+              "Interfaces, in"
+            ],
+            [
+              "nettx",
+              "Interfaces, out"
+            ],
+            [
+              "gpus",
+              "GPUs, use %"
+            ],
+            [
+              "gputemp",
+              "GPUs, °C"
+            ]
+          ]
+        }
+      ],
+      "choices": [
+        {
+          "key": "metrics",
+          "label": "Values",
+          "multiple": true,
+          "default": [
+            "cpu",
+            "mem"
+          ],
+          "options": [
+            [
+              "cpu",
+              "CPU %"
+            ],
+            [
+              "mem",
+              "Memory %"
+            ],
+            [
+              "disk",
+              "Disk % (/)"
+            ],
+            [
+              "swap.use",
+              "Swap %"
+            ],
+            [
+              "load.0",
+              "Load"
+            ],
+            [
+              "temps.cpu",
+              "CPU °C"
+            ],
+            [
+              "temps.gpu",
+              "GPU °C"
+            ],
+            [
+              "temps.disk",
+              "Disk °C"
+            ],
+            [
+              "procs",
+              "Processes"
+            ]
+          ],
+          "show": "bar"
+        },
+        {
+          "key": "lists",
+          "label": "Also, one line each",
+          "multiple": true,
+          "default": [],
+          "options": [
+            [
+              "fs",
+              "Filesystems, use %"
+            ],
+            [
+              "drives",
+              "Drives, busy %"
+            ],
+            [
+              "netrx",
+              "Interfaces, in"
+            ],
+            [
+              "nettx",
+              "Interfaces, out"
+            ],
+            [
+              "gpus",
+              "GPUs, use %"
+            ],
+            [
+              "gputemp",
+              "GPUs, °C"
+            ]
+          ],
+          "show": "bar"
+        }
+      ]
+    },
+    {
+      "name": "chart_menu",
+      "label": "Chart, picks in a menu",
+      "description": "The same chart, with the pickers behind a button in its corner, for tablets and small cards; Edit sets what it starts with.",
+      "size": [
+        6,
+        3
+      ],
+      "min": [
+        3,
+        2
+      ],
+      "options": [
+        {
+          "key": "metrics",
+          "label": "Values",
+          "multiple": true,
+          "default": [
+            "cpu",
+            "mem"
+          ],
+          "options": [
+            [
+              "cpu",
+              "CPU %"
+            ],
+            [
+              "mem",
+              "Memory %"
+            ],
+            [
+              "disk",
+              "Disk % (/)"
+            ],
+            [
+              "swap.use",
+              "Swap %"
+            ],
+            [
+              "load.0",
+              "Load"
+            ],
+            [
+              "temps.cpu",
+              "CPU °C"
+            ],
+            [
+              "temps.gpu",
+              "GPU °C"
+            ],
+            [
+              "temps.disk",
+              "Disk °C"
+            ],
+            [
+              "procs",
+              "Processes"
+            ]
+          ]
+        },
+        {
+          "key": "lists",
+          "label": "Also, one line each",
+          "multiple": true,
+          "default": [],
+          "options": [
+            [
+              "fs",
+              "Filesystems, use %"
+            ],
+            [
+              "drives",
+              "Drives, busy %"
+            ],
+            [
+              "netrx",
+              "Interfaces, in"
+            ],
+            [
+              "nettx",
+              "Interfaces, out"
+            ],
+            [
+              "gpus",
+              "GPUs, use %"
+            ],
+            [
+              "gputemp",
+              "GPUs, °C"
+            ]
+          ]
+        }
+      ],
+      "choices": [
+        {
+          "key": "metrics",
+          "label": "Values",
+          "multiple": true,
+          "default": [
+            "cpu",
+            "mem"
+          ],
+          "options": [
+            [
+              "cpu",
+              "CPU %"
+            ],
+            [
+              "mem",
+              "Memory %"
+            ],
+            [
+              "disk",
+              "Disk % (/)"
+            ],
+            [
+              "swap.use",
+              "Swap %"
+            ],
+            [
+              "load.0",
+              "Load"
+            ],
+            [
+              "temps.cpu",
+              "CPU °C"
+            ],
+            [
+              "temps.gpu",
+              "GPU °C"
+            ],
+            [
+              "temps.disk",
+              "Disk °C"
+            ],
+            [
+              "procs",
+              "Processes"
+            ]
+          ],
+          "show": "menu"
+        },
+        {
+          "key": "lists",
+          "label": "Also, one line each",
+          "multiple": true,
+          "default": [],
+          "options": [
+            [
+              "fs",
+              "Filesystems, use %"
+            ],
+            [
+              "drives",
+              "Drives, busy %"
+            ],
+            [
+              "netrx",
+              "Interfaces, in"
+            ],
+            [
+              "nettx",
+              "Interfaces, out"
+            ],
+            [
+              "gpus",
+              "GPUs, use %"
+            ],
+            [
+              "gputemp",
+              "GPUs, °C"
+            ]
+          ],
+          "show": "menu"
+        }
+      ]
+    }
+  ],
+  "layout": [
+    {
+      "element": "chart",
+      "when": {
+        "opt.metrics": [
+          "cpu",
+          "mem",
+          "disk",
+          "swap.use",
+          "load.0",
+          "temps.cpu",
+          "temps.gpu",
+          "temps.disk",
+          "procs"
+        ]
+      },
+      "series": {
+        "keys": "opt.metrics"
+      },
+      "curve": "smooth"
+    },
+    {
+      "element": "chart",
+      "when": {
+        "opt.lists": "fs"
+      },
+      "series": [
+        {
+          "key": "filesystems/use",
+          "each": "mount",
+          "label": "{mount}"
+        }
+      ],
+      "unit": "%",
+      "min": 0,
+      "max": 100
+    },
+    {
+      "element": "chart",
+      "when": {
+        "opt.lists": "drives"
+      },
+      "series": [
+        {
+          "key": "drives/busy",
+          "each": "name",
+          "label": "{name}"
+        }
+      ],
+      "unit": "%",
+      "min": 0
+    },
+    {
+      "element": "chart",
+      "when": {
+        "opt.lists": "netrx"
+      },
+      "series": [
+        {
+          "key": "net/rx",
+          "each": "name",
+          "label": "{name} in"
+        }
+      ],
+      "unit": "B/s",
+      "min": 0
+    },
+    {
+      "element": "chart",
+      "when": {
+        "opt.lists": "nettx"
+      },
+      "series": [
+        {
+          "key": "net/tx",
+          "each": "name",
+          "label": "{name} out"
+        }
+      ],
+      "unit": "B/s",
+      "min": 0
+    },
+    {
+      "element": "chart",
+      "when": {
+        "opt.lists": "gpus"
+      },
+      "series": [
+        {
+          "key": "gpus/busy",
+          "each": "slot",
+          "label": "{slot}"
+        }
+      ],
+      "unit": "%",
+      "min": 0,
+      "max": 100
+    },
+    {
+      "element": "chart",
+      "when": {
+        "opt.lists": "gputemp"
+      },
+      "series": [
+        {
+          "key": "gpus/temp",
+          "each": "slot",
+          "label": "{slot}"
+        }
+      ],
+      "unit": "°C"
+    }
   ]
 }

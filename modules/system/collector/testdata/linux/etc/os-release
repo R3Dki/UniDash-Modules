@@ -1,0 +1,4 @@
+NAME="Test Linux"
+ID=testos
+VERSION_ID="1.2"
+PRETTY_NAME="Test Linux 1.2 (Fake)"
