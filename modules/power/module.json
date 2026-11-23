@@ -1,24 +1,581 @@
 {
+  "api": 1,
   "name": "Power",
-  "version": "1.0.0",
-  "description": "Turns a PC on with Wake-on-LAN, and shuts it down or restarts it through its agent. Add it here with the PC's MAC address; the PC's agent needs the power module too. If the PC is on another network than the server, an agent on the PC's network can send the wake-up signal instead.",
-  "capabilities": ["power", "network"],
-  "size": [3, 2],
+  "version": "2.0.0",
+  "description": "Turns PCs on with Wake-on-LAN, and shuts them down, restarts, suspends or hibernates them through their agents. Add a source here for each PC, with its MAC address and agent; its agent needs the power module too. A source of kind panel lists every PC, with their buttons.",
+  "capabilities": [
+    "power",
+    "network"
+  ],
+  "size": [
+    3,
+    2
+  ],
+  "keep": 1,
   "settings": [
-    { "key": "mac", "role": "server", "label": "MAC address", "hint": "Needed to turn the PC on: its network card address, like aa:bb:cc:dd:ee:ff" },
-    { "key": "agent", "role": "server", "label": "Agent name", "hint": "The PC's agent, for status, shutdown and restart" },
-    { "key": "host", "role": "server", "label": "Hostname or IP", "hint": "Checks whether the PC is on with ping, when it has no agent. Its IP also tells which network the PC is on" },
-    { "key": "broadcast", "role": "server", "label": "Send to address", "hint": "Where the wake-up signal goes. Default 255.255.255.255, the whole network; can be the PC's IP or its network's broadcast address, like 192.168.1.255" },
-    { "key": "relay", "role": "server", "label": "Other networks", "hint": "auto: when the PC isn't on the server's network, send through an agent that is (it needs the power module). off: always send from the server", "options": ["auto", "off"] }
+    {
+      "key": "kind",
+      "role": "server",
+      "label": "This source is",
+      "options": [
+        "pc",
+        "panel"
+      ],
+      "hint": "pc: one PC, set below. panel: every PC that has a power source here, with their buttons"
+    },
+    {
+      "key": "mac",
+      "role": "server",
+      "label": "MAC address",
+      "hint": "Needed to turn the PC on: its network card address, like aa:bb:cc:dd:ee:ff"
+    },
+    {
+      "key": "agent",
+      "role": "server",
+      "label": "Agent name",
+      "hint": "The PC's agent: whether it's on, and shutting it down, restarting, suspending and hibernating it"
+    },
+    {
+      "key": "host",
+      "role": "server",
+      "label": "Hostname or IP",
+      "hint": "Checks whether the PC is on with ping, when it has no agent. Its IP also tells which network the PC is on"
+    },
+    {
+      "key": "broadcast",
+      "role": "server",
+      "label": "Send to address",
+      "hint": "Where the wake-up signal goes. Default 255.255.255.255, the whole network; can be the PC's IP or its network's broadcast address, like 192.168.1.255"
+    },
+    {
+      "key": "relay",
+      "role": "server",
+      "label": "Other networks",
+      "hint": "auto: when the PC isn't on the server's network, send through an agent that is (it needs the power module). off: always send from the server",
+      "options": [
+        "auto",
+        "off"
+      ]
+    }
   ],
   "actions": [
-    { "name": "wake", "label": "Turn on" },
-    { "name": "shutdown", "label": "Shut down", "confirm": true },
-    { "name": "reboot", "label": "Restart", "confirm": true },
-    { "name": "check", "label": "Check network", "hidden": true }
+    {
+      "name": "wake",
+      "label": "Turn on"
+    },
+    {
+      "name": "shutdown",
+      "label": "Shut down",
+      "confirm": true
+    },
+    {
+      "name": "reboot",
+      "label": "Restart",
+      "confirm": true
+    },
+    {
+      "name": "suspend",
+      "label": "Suspend",
+      "confirm": true
+    },
+    {
+      "name": "hibernate",
+      "label": "Hibernate",
+      "confirm": true
+    },
+    {
+      "name": "check",
+      "label": "Check network",
+      "hidden": true
+    }
   ],
-  "table": { "online": "bool" },
-  "report": [
-    { "element": "indicator", "value": "online", "map": { "true": "On", "false": "Off", "*": "Unknown" }, "tones": { "true": "good", "false": "bad", "*": "off" } }
+  "table": {
+    "online": "bool",
+    "state": "text"
+  },
+  "widgets": [
+    {
+      "name": "status",
+      "label": "Status",
+      "description": "Whether the PC is on, for how long, and the buttons that apply now.",
+      "size": [
+        3,
+        2
+      ],
+      "min": [
+        2,
+        2
+      ],
+      "options": [
+        {
+          "key": "buttons",
+          "label": "Buttons",
+          "multiple": true,
+          "default": [
+            "wake",
+            "shutdown",
+            "reboot"
+          ],
+          "options": [
+            [
+              "wake",
+              "Turn on"
+            ],
+            [
+              "shutdown",
+              "Shut down"
+            ],
+            [
+              "reboot",
+              "Restart"
+            ],
+            [
+              "suspend",
+              "Suspend"
+            ],
+            [
+              "hibernate",
+              "Hibernate"
+            ]
+          ]
+        },
+        {
+          "key": "since",
+          "label": "How long",
+          "type": "bool",
+          "default": true
+        }
+      ],
+      "layout": [
+        {
+          "element": "indicator",
+          "value": "state",
+          "size": 14,
+          "map": {
+            "on": "On",
+            "off": "Off",
+            "starting": "Starting…",
+            "stopping": "Shutting down…",
+            "restarting": "Restarting…",
+            "*": "Unknown"
+          },
+          "tones": {
+            "on": "good",
+            "off": "bad",
+            "starting": "warn",
+            "stopping": "warn",
+            "restarting": "warn",
+            "*": "off"
+          }
+        },
+        {
+          "element": "text",
+          "text": "for {for|duration}",
+          "muted": true,
+          "size": "sm",
+          "when": {
+            "opt.since": true,
+            "state": [
+              "on",
+              "off"
+            ]
+          }
+        },
+        {
+          "element": "row",
+          "items": [
+            {
+              "element": "button",
+              "label": "Turn on",
+              "action": "wake",
+              "icon": "power",
+              "tone": "accent",
+              "when": {
+                "opt.buttons": "wake",
+                "state": [
+                  "off",
+                  "unknown"
+                ]
+              }
+            },
+            {
+              "element": "button",
+              "label": "Shut down",
+              "action": "shutdown",
+              "tone": "bad",
+              "when": {
+                "opt.buttons": "shutdown",
+                "state": "on"
+              }
+            },
+            {
+              "element": "button",
+              "label": "Restart",
+              "action": "reboot",
+              "when": {
+                "opt.buttons": "reboot",
+                "state": "on"
+              }
+            },
+            {
+              "element": "button",
+              "label": "Suspend",
+              "action": "suspend",
+              "when": {
+                "opt.buttons": "suspend",
+                "state": "on"
+              }
+            },
+            {
+              "element": "button",
+              "label": "Hibernate",
+              "action": "hibernate",
+              "when": {
+                "opt.buttons": "hibernate",
+                "state": "on"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "button",
+      "label": "Power button",
+      "description": "One big button: Turn on while the PC is off, and shut it down (or suspend or hibernate it, set in Edit) while it's on. For tablets and wall screens.",
+      "size": [
+        2,
+        2
+      ],
+      "min": [
+        1,
+        1
+      ],
+      "scale": "zoom",
+      "options": [
+        {
+          "key": "off",
+          "label": "While it's on, the button",
+          "options": [
+            [
+              "shutdown",
+              "Shuts it down"
+            ],
+            [
+              "suspend",
+              "Suspends it"
+            ],
+            [
+              "hibernate",
+              "Hibernates it"
+            ]
+          ],
+          "default": "shutdown"
+        }
+      ],
+      "layout": [
+        {
+          "element": "button",
+          "label": "Turn on",
+          "action": "wake",
+          "icon": "power",
+          "tone": "accent",
+          "when": {
+            "state": [
+              "off",
+              "unknown"
+            ]
+          }
+        },
+        {
+          "element": "button",
+          "label": "Shut down",
+          "action": "shutdown",
+          "icon": "power",
+          "tone": "bad",
+          "when": {
+            "state": "on",
+            "opt.off": "shutdown"
+          }
+        },
+        {
+          "element": "button",
+          "label": "Suspend",
+          "action": "suspend",
+          "icon": "power",
+          "when": {
+            "state": "on",
+            "opt.off": "suspend"
+          }
+        },
+        {
+          "element": "button",
+          "label": "Hibernate",
+          "action": "hibernate",
+          "icon": "power",
+          "when": {
+            "state": "on",
+            "opt.off": "hibernate"
+          }
+        },
+        {
+          "element": "indicator",
+          "value": "state",
+          "map": {
+            "on": "On",
+            "off": "Off",
+            "starting": "Starting…",
+            "stopping": "Shutting down…",
+            "restarting": "Restarting…",
+            "*": "Unknown"
+          },
+          "tones": {
+            "on": "good",
+            "off": "bad",
+            "starting": "warn",
+            "stopping": "warn",
+            "restarting": "warn",
+            "*": "off"
+          }
+        }
+      ]
+    },
+    {
+      "name": "compact",
+      "label": "Compact",
+      "description": "One line: whether the PC is on, and for how long. No buttons.",
+      "size": [
+        3,
+        1
+      ],
+      "min": [
+        2,
+        1
+      ],
+      "layout": [
+        {
+          "element": "row",
+          "items": [
+            {
+              "element": "indicator",
+              "value": "state",
+              "map": {
+                "on": "On",
+                "off": "Off",
+                "starting": "Starting…",
+                "stopping": "Shutting down…",
+                "restarting": "Restarting…",
+                "*": "Unknown"
+              },
+              "tones": {
+                "on": "good",
+                "off": "bad",
+                "starting": "warn",
+                "stopping": "warn",
+                "restarting": "warn",
+                "*": "off"
+              }
+            },
+            {
+              "element": "text",
+              "text": "for {for|duration}",
+              "muted": true,
+              "size": "sm",
+              "when": {
+                "state": [
+                  "on",
+                  "off"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "panel",
+      "label": "PCs",
+      "description": "Every PC, with its state, for how long, and its buttons. Put it on a source of kind panel.",
+      "size": [
+        6,
+        4
+      ],
+      "min": [
+        3,
+        2
+      ],
+      "options": [
+        {
+          "key": "buttons",
+          "label": "Buttons",
+          "multiple": true,
+          "default": [
+            "wake",
+            "shutdown",
+            "reboot"
+          ],
+          "options": [
+            [
+              "wake",
+              "Turn on"
+            ],
+            [
+              "shutdown",
+              "Shut down"
+            ],
+            [
+              "reboot",
+              "Restart"
+            ],
+            [
+              "suspend",
+              "Suspend"
+            ],
+            [
+              "hibernate",
+              "Hibernate"
+            ]
+          ]
+        }
+      ],
+      "layout": [
+        {
+          "element": "table",
+          "rows": "pcs",
+          "empty": "No PCs yet: add a power source for each PC",
+          "columns": [
+            {
+              "key": "name",
+              "label": "PC"
+            },
+            {
+              "key": "state",
+              "label": "State",
+              "type": "badge",
+              "map": {
+                "on": "On",
+                "off": "Off",
+                "starting": "Starting…",
+                "stopping": "Shutting down…",
+                "restarting": "Restarting…",
+                "*": "Unknown"
+              },
+              "tones": {
+                "on": "good",
+                "off": "bad",
+                "starting": "warn",
+                "stopping": "warn",
+                "restarting": "warn",
+                "*": "neutral"
+              }
+            },
+            {
+              "key": "note",
+              "label": "For"
+            },
+            {
+              "label": "",
+              "buttons": [
+                {
+                  "label": "Turn on",
+                  "action": "wake",
+                  "feed": "{feed}",
+                  "small": true,
+                  "tone": "accent",
+                  "when": {
+                    "opt.buttons": "wake",
+                    "state": [
+                      "off",
+                      "unknown"
+                    ]
+                  }
+                },
+                {
+                  "label": "Shut down",
+                  "action": "shutdown",
+                  "feed": "{feed}",
+                  "small": true,
+                  "tone": "bad",
+                  "confirm": "Shut down {name}?",
+                  "when": {
+                    "opt.buttons": "shutdown",
+                    "state": "on"
+                  }
+                },
+                {
+                  "label": "Restart",
+                  "action": "reboot",
+                  "feed": "{feed}",
+                  "small": true,
+                  "confirm": "Restart {name}?",
+                  "when": {
+                    "opt.buttons": "reboot",
+                    "state": "on"
+                  }
+                },
+                {
+                  "label": "Suspend",
+                  "action": "suspend",
+                  "feed": "{feed}",
+                  "small": true,
+                  "confirm": "Suspend {name}?",
+                  "when": {
+                    "opt.buttons": "suspend",
+                    "state": "on"
+                  }
+                },
+                {
+                  "label": "Hibernate",
+                  "action": "hibernate",
+                  "feed": "{feed}",
+                  "small": true,
+                  "confirm": "Hibernate {name}?",
+                  "when": {
+                    "opt.buttons": "hibernate",
+                    "state": "on"
+                  }
+                }
+              ]
+            }
+          ],
+          "when": "pcs"
+        }
+      ]
+    },
+    {
+      "name": "list",
+      "label": "PCs, compact",
+      "description": "Every PC and whether it's on, as a short list without buttons. Put it on a source of kind panel.",
+      "size": [
+        3,
+        3
+      ],
+      "min": [
+        2,
+        2
+      ],
+      "layout": [
+        {
+          "element": "list",
+          "rows": "pcs",
+          "empty": "No PCs yet",
+          "item": {
+            "label": "{name}",
+            "sub": "{note}",
+            "value": "{text}",
+            "tone": "{state}",
+            "tones": {
+              "on": "good",
+              "off": "bad",
+              "starting": "warn",
+              "stopping": "warn",
+              "restarting": "warn",
+              "*": "off"
+            }
+          },
+          "when": "pcs"
+        }
+      ]
+    }
   ]
 }

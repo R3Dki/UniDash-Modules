@@ -1,0 +1,11 @@
+{
+  "cases": [
+    { "name": "on, as its agent", "role": "agent", "expect": { "values": { "online": true, "state": "on" }, "fields": ["ips", "since", "for"] } },
+    { "name": "unknown without an agent or host", "expect": { "values": { "state": "unknown" } } },
+    { "name": "a panel lists the PCs", "settings": { "kind": "panel" }, "expect": { "fields": ["pcs"] } },
+    { "name": "can't wake itself", "role": "agent", "action": "wake", "expect": { "error": "can't wake itself" } },
+    { "name": "bad mac", "role": "agent", "action": "check", "args": { "mac": "nope" }, "expect": { "error": "bad MAC" } },
+    { "name": "no MAC to wake with", "action": "wake", "expect": { "error": "set the PC's MAC address" } },
+    { "name": "no agent to shut down with", "action": "shutdown", "expect": { "error": "set the PC's agent name" } }
+  ]
+}

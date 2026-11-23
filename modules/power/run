@@ -1,8 +1,7 @@
 #!/bin/sh
-# On the server (a source with the PC's MAC address): wakes the PC, through an agent on the PC's network
-# when the server isn't on it, passes shutdown and restart on to the PC's agent, and reports whether the
-# PC is on. On an agent: reports that the PC is on and its addresses, shuts it down or restarts it, and
-# checks for and sends wake-up packets on the server's behalf.
+# Power. A server source is one PC (its MAC address, its agent, or a host to ping) or, with "kind" panel, a list of
+# every PC. On a PC's agent it says the PC is on, shuts it down, restarts, suspends or hibernates it, and sends
+# wake-up packets for the server to PCs on its network.
 set -eu
 
 die() { echo "$*" >&2; exit 1; }
@@ -17,25 +16,40 @@ is_ip() (
 	[ $# = 4 ] || exit 1
 	for o; do [ ${#o} -le 3 ] && [ "$o" -le 255 ] || exit 1; done
 )
+api() { "$UNIDASH_BIN" api "$@"; } # the token stays in the environment, out of ps
+dur() { # seconds as 3d 4h, 2h 5m or 7m, as layouts write durations
+	d=$(($1 / 86400)) h=$(($1 % 86400 / 3600)) m=$(($1 % 3600 / 60))
+	if [ $d -gt 0 ]; then echo "${d}d ${h}h"; elif [ $h -gt 0 ]; then echo "${h}h ${m}m"; else echo "${m}m"; fi
+}
+now() { date +%s; }
 
-role=${UNIDASH_ROLE:-${SETTING_MAC:+server}} # older dashboards don't set UNIDASH_ROLE
+role=${UNIDASH_ROLE:-${SETTING_MAC:+server}} # older servers don't set UNIDASH_ROLE
 
-if [ "${1:-}" = check ]; then
+if [ "${1:-}" = check ]; then # is this machine on the PC's network? (asked by the server before relaying a wake-up)
 	is_mac "${ARG_MAC:-}" || die "bad MAC address"
 	[ -z "${ARG_IP:-}" ] || is_ip "$ARG_IP" || die "bad IP address"
 	exec "$UNIDASH_BIN" wol -check "$ARG_MAC" ${ARG_IP:-}
 fi
 
+# ---- on the PC's agent
+
 if [ "$role" != server ]; then
+	as_root() {
+		command -v systemctl > /dev/null || die "this machine has no systemctl"
+		if [ "$(id -u)" = 0 ]; then "$@"; else exec sudo -n "$@"; fi
+	}
 	case ${1:-} in
-	shutdown) exec sudo -n systemctl poweroff ;;
-	reboot) exec sudo -n systemctl reboot ;;
+	shutdown) as_root systemctl poweroff; exit ;;
+	reboot) as_root systemctl reboot; exit ;;
+	suspend) as_root systemctl suspend; exit ;;
+	hibernate) as_root systemctl hibernate; exit ;;
 	wake)
 		[ -n "${ARG_MAC:-}" ] || die "a PC can't wake itself: add a power source on the server with its MAC address"
 		is_mac "$ARG_MAC" || die "bad MAC address"
 		[ -z "${ARG_ADDRESS:-}" ] || is_ip "$ARG_ADDRESS" || die "bad address"
 		exec "$UNIDASH_BIN" wol "$ARG_MAC" ${ARG_ADDRESS:-} ;;
 	esac
+	boot=$(sed -n 's/^btime //p' /proc/stat 2> /dev/null || :)
 	while :; do
 		ips=
 		# Containers, VMs and VPNs left out: their addresses repeat across machines and can't carry a wake-up.
@@ -43,15 +57,45 @@ if [ "$role" != server ]; then
 			awk '$2 !~ /^(docker|br-|veth|virbr|vnet|lxc|lxd|cni|flannel|podman|vboxnet|vmnet|tailscale|wg|tun|tap|zt)/ { print $4 }'); do
 			ips="$ips${ips:+,}\"$a\""
 		done
-		echo "{\"online\":true,\"ips\":[$ips]}"
+		t=$(now)
+		echo "{\"online\":true,\"state\":\"on\",\"since\":${boot:-$t},\"for\":$((t - ${boot:-$t})),\"ips\":[$ips]}"
 		sleep 10
 	done
 fi
 
+# ---- the panel: every PC's state, read from their sources
+
+if [ "${SETTING_KIND:-pc}" = panel ]; then
+	while :; do
+		pcs=
+		for id in $(api GET /api/feeds 2> /dev/null | tr '{' '\n' | sed -n 's|^"id":"server/\([a-z0-9_-]*\)".*"module":"power".*|\1|p'); do
+			d=$(api GET "/api/feeds/server/$id" 2> /dev/null) || continue
+			case $d in *'"pcs":'*) continue ;; esac # a panel, maybe this one
+			state=$(printf '%s' "$d" | sed -n 's/.*"state":"\([a-z]*\)".*/\1/p')
+			for=$(printf '%s' "$d" | sed -n 's/.*"for":\([0-9]*\).*/\1/p')
+			case ${state:=unknown} in # what a list shows: the state in words, and for how long while it's known
+			on) text=On note="for $(dur "${for:-0}")" ;;
+			off) text=Off note="for $(dur "${for:-0}")" ;;
+			starting) text=Starting… note= ;;
+			stopping) text="Shutting down…" note= ;;
+			restarting) text=Restarting… note= ;;
+			*) text=Unknown note= ;;
+			esac
+			pcs="$pcs${pcs:+,}{\"name\":\"$id\",\"feed\":\"server/$id\",\"state\":\"$state\",\"text\":\"$text\",\"note\":\"$note\",\"for\":${for:-null}}"
+		done
+		echo "{\"pcs\":[$pcs]}"
+		sleep 3
+	done
+fi
+
+# ---- one PC, on the server
+
 agent=${SETTING_AGENT:-}
 case $agent in *[!a-z0-9-]*) die "bad agent name: $agent" ;; esac
-api() { curl -fsS --max-time 10 -H "Authorization: Bearer $UNIDASH_TOKEN" "$@"; }
-post() { api -X POST -H 'Content-Type: application/json' -d "$2" "$UNIDASH_URL/api/feeds/$1"; }
+state_dir=${UNIDASH_STATE:-}
+
+# pending is what a button started, until the PC gets there or it gives up: "starting|stopping|restarting <until>".
+set_pending() { [ -z "$state_dir" ] || echo "$1 $(($(now) + $2))" > "$state_dir/pending"; }
 
 case ${1:-} in
 wake)
@@ -60,53 +104,104 @@ wake)
 	is_mac "$mac" || die "the MAC address isn't valid: write it like aa:bb:cc:dd:ee:ff"
 	address=${SETTING_BROADCAST:-255.255.255.255}
 	is_ip "$address" || die "\"Send to address\" isn't a valid IP address"
-	# The PC's IP tells which network it's on: the host setting, else what its agent last reported,
-	# else the send-to address if it's specific. Without one, only the ARP table can tell.
+	# The PC's IP tells which network it's on: the host setting, else what its agent last reported, else the
+	# send-to address if it's specific. Without one, only the ARP table can tell.
 	ip=${SETTING_HOST:-}
 	if ! is_ip "$ip" && [ -n "$agent" ]; then
-		ip=$(api "$UNIDASH_URL/api/feeds/$agent/power" 2> /dev/null | sed -n 's/.*"ips":\["\([0-9.]*\).*/\1/p')
+		ip=$(api GET "/api/feeds/$agent/power" 2> /dev/null | sed -n 's/.*"ips":\["\([0-9.]*\).*/\1/p')
 	fi
 	is_ip "$ip" || ip=
 	[ -n "$ip" ] || [ "$address" = 255.255.255.255 ] || ip=$address
-
+	set_pending starting 180
 	if [ "${SETTING_RELAY:-auto}" = off ] || "$UNIDASH_BIN" wol -check "$mac" $ip > /dev/null 2>&1; then
 		"$UNIDASH_BIN" wol "$mac" "$address" > /dev/null
 		echo "sent from the server"
 		exit
 	fi
 	# Online agents with the power module, except the PC's own (it's off).
-	relays=$(api "$UNIDASH_URL/api/feeds" 2> /dev/null | tr '{' '\n' | sed -n -e '/^"id":"server\//d' \
-		-e "/^\"id\":\"$agent\\//d" -e 's|^"id":"\([a-z0-9-]*\)/power",.*"online":true,.*|\1|p')
+	relays=$(api GET /api/feeds 2> /dev/null | tr '{' '\n' | sed -n -e '/^"id":"server\//d' \
+		-e "/^\"id\":\"$agent\\//d" -e 's|^"id":"\([a-z0-9-]*\)/power",.*"online":true.*|\1|p')
 	check="\"mac\":\"$mac\""
 	[ -z "$ip" ] || check="$check,\"ip\":\"$ip\""
 	wake="{\"args\":{\"mac\":\"$mac\",\"address\":\"$address\"}}"
 	for a in $relays; do
-		if post "$a/power/actions/check" "{\"args\":{$check}}" > /dev/null 2>&1; then
-			post "$a/power/actions/wake" "$wake" > /dev/null 2>&1 || die "the PC is on $a's network, but sending through $a failed"
+		if api POST "/api/feeds/$a/power/actions/check" "{\"args\":{$check}}" > /dev/null 2>&1; then
+			api POST "/api/feeds/$a/power/actions/wake" "$wake" > /dev/null 2>&1 || die "the PC is on $a's network, but sending through $a failed"
 			echo "sent through $a"
 			exit
 		fi
 	done
-	for a in $relays; do post "$a/power/actions/wake" "$wake" > /dev/null 2>&1 || :; done
+	for a in $relays; do api POST "/api/feeds/$a/power/actions/wake" "$wake" > /dev/null 2>&1 || :; done
 	"$UNIDASH_BIN" wol "$mac" "$address" > /dev/null
 	msg="couldn't tell which network it's on, so sent from the server"
 	[ -z "$relays" ] || msg="$msg and every agent"
 	echo "$msg"
 	exit ;;
-shutdown | reboot)
-	[ -n "$agent" ] || die "set the PC's agent name to shut it down from here"
-	api -X POST "$UNIDASH_URL/api/feeds/$agent/power/actions/$1"
+shutdown | reboot | suspend | hibernate)
+	[ -n "$agent" ] || die "set the PC's agent name to $1 it from here"
+	case $1 in reboot) set_pending restarting 300 ;; *) set_pending stopping 120 ;; esac
+	api POST "/api/feeds/$agent/power/actions/$1" '{}'
 	exit ;;
 esac
 
-while :; do
-	if [ -n "$agent" ]; then
-		api "$UNIDASH_URL/api/feeds/$agent/power" 2> /dev/null | grep -q '"connected":true' && on=true || on=false
-	elif [ -n "${SETTING_HOST:-}" ]; then
-		ping -c 1 -W 2 "$SETTING_HOST" > /dev/null 2>&1 && on=true || on=false
-	else
-		on=null
+# report prints the PC's state: on, off or unknown ($1: true, false or null), or what a button started until it's
+# done or given up, and since when it's been on or off (kept in the source's folder across restarts).
+since=$(now) last=
+report() {
+	# read again each time: the loop reading the stream runs in a subshell, whose variables don't outlive it
+	[ -n "$state_dir" ] && [ -f "$state_dir/since" ] && read -r last since < "$state_dir/since" || :
+	online=$1 t=$(now) state=unknown
+	case $online in true) state=on ;; false) state=off ;; esac
+	if [ "$state" != "$last" ] && [ "$state" != unknown ]; then
+		[ -z "$last" ] || since=$t # the first state seen keeps the time it was kept with
+		last=$state
+		[ -z "$state_dir" ] || echo "$last $since" > "$state_dir/since"
 	fi
-	echo "{\"online\":$on}"
-	sleep 5
-done
+	if [ -n "$state_dir" ] && [ -f "$state_dir/pending" ]; then
+		read -r p until < "$state_dir/pending" || p=
+		case $p:$state in
+		starting:on | stopping:off | back:on) rm -f "$state_dir/pending" ;;
+		restarting:off) echo "back $until" > "$state_dir/pending"; state=$p ;; # it went down: now wait for it to come back
+		*) if [ "$t" -ge "${until:-0}" ]; then rm -f "$state_dir/pending"; else state=$p; fi ;;
+		esac
+		[ "$state" != back ] || state=restarting
+	fi
+	# a message when something changed, else every 30 seconds, for "for" (and history) to move on
+	key="$online $state $since ${ips:-}"
+	if [ "$key" = "${said:-}" ] && [ $((t - ${said_at:-0})) -lt 30 ]; then return; fi
+	said=$key said_at=$t
+	printf '{"online":%s,"state":"%s","since":%s,"for":%s,"ips":[%s]}\n' "$online" "$state" "$since" "$((t - since))" "${ips:-}"
+}
+
+ips=
+if [ -n "$agent" ]; then
+	# The agent's feed, live: its messages say it's on, and the stream says the moment it goes offline.
+	online=null
+	while :; do
+		"$UNIDASH_BIN" watch -tick 1 "$agent/power" 2> /dev/null | while read -r line; do # ticks: a button's state shows within a second
+			case $line in
+			*'"off":true'*) online=false ;;
+			*'"off":false'*) online=true ;;
+			*'"d":'*) online=true ips=$(printf '%s' "$line" | sed -n 's/.*"ips":\[\([^]]*\)\].*/\1/p') ;;
+			esac
+			report "$online"
+		done || :
+		report null # watch stopped (the server restarting, say): unknown until it's back
+		sleep 5
+	done
+elif [ -n "${SETTING_HOST:-}" ]; then
+	n=0 up=null
+	while :; do
+		if [ $((n % 5)) = 0 ]; then # ping every 5 seconds; look at what a button started every second
+			if ping -c 1 -W 2 "$SETTING_HOST" > /dev/null 2>&1; then up=true; else up=false; fi
+		fi
+		n=$((n + 1))
+		report "$up"
+		sleep 1
+	done
+else
+	while :; do
+		report null
+		sleep 1
+	done
+fi
