@@ -14,16 +14,17 @@ modules/
   load/        load tests: virtual users in stages, checks and thresholds
   logs/        the systemd journal
   loki/        logs pushed with Loki's API (Promtail, Alloy, Fluent Bit, Vector, Docker's Loki driver)
+  netmap/      a map of the network, found by itself (agents, SNMP, subnet scans, the ISP) and edited by hand
   notify/      notifications: ntfy, Telegram, email, Discord, Slack, Matrix, Pushover, Gotify, webhooks; on-call's channel
   otlp/        OpenTelemetry logs, traces and profiles, over HTTP and gRPC
-  power/       Wake-on-LAN, shut down and restart
+  power/       Wake-on-LAN, shut down, restart, suspend and hibernate, and a panel of every PC
   probe/       synthetic checks: HTTP, steps, TCP, ping, DNS and certificate expiry
   prometheus/  PromQL from Prometheus, VictoriaMetrics, Mimir or Thanos
   pyroscope/   profiles pushed with Pyroscope's API: Pyroscope's SDKs and Grafana Alloy
   scheduler/   rules that press buttons and alert on log queries: once, on a schedule, on a weekly plan or when data changes
   sql/         read-only queries on PostgreSQL, MySQL, MariaDB or SQLite
   syslog/      syslog from routers, NAS boxes, firewalls (RFC 5424 and BSD, UDP and TCP)
-  system/      CPU, memory, disk, load, uptime and temperatures
+  system/      everything about a machine: CPUs and cores, memory, drives, network, GPUs, sensors, what it is
   weather/     current weather and a 5-day forecast
   zipkin/      Zipkin spans: v2 JSON and protobuf, v1 JSON
 ```
@@ -41,6 +42,7 @@ without a browser (see *Report layouts* in UniDash's docs/modules.md). Widgets a
 | `load` | server and agents | network | |
 | `logs` | server and agents | read | `journalctl` |
 | `loki` | server | network | |
+| `netmap` | server and agents | network | |
 | `notify` | server | network | `curl` |
 | `otlp` | server | network | |
 | `power` | server and agents | power, network | |
@@ -50,7 +52,7 @@ without a browser (see *Report layouts* in UniDash's docs/modules.md). Widgets a
 | `scheduler` | server | control | |
 | `sql` | server | network | `python3`, and `psql`, `mysql` or `sqlite3` |
 | `syslog` | server | network | |
-| `system` | server and agents | read | `awk`, `df` |
+| `system` | server and agents | read | |
 | `weather` | server and agents | network | `curl` |
 | `zipkin` | server | network | |
 

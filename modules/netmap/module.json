@@ -1,0 +1,628 @@
+{
+  "api": 1,
+  "name": "Network map",
+  "version": "1.0.0",
+  "description": "A map of the network: every node and how it's wired, found by itself from UniDash agents, SNMP (LLDP and CDP neighbors, forwarding and ARP tables) and subnet sweeps, with the ISP as a node. Add a source for each network to map; agents with the module sweep their own subnets for it. Each node's and port's traffic, errors, ping and loss come every 30 seconds.",
+  "capabilities": [
+    "read",
+    "network"
+  ],
+  "keep": 1,
+  "settings": [
+    {
+      "key": "subnets",
+      "label": "Subnets to scan",
+      "lines": true,
+      "hint": "One per line, like 192.168.1.0/24. Default: this machine's own LAN subnets (private addresses only). none: no sweep"
+    },
+    {
+      "key": "largest",
+      "label": "Largest subnet",
+      "options": [
+        "/20",
+        "/19",
+        "/18",
+        "/17",
+        "/16"
+      ],
+      "hint": "The largest subnet a sweep may cover; a default subnet larger than this is swept around this machine's address"
+    },
+    {
+      "key": "rate",
+      "label": "Pings a second",
+      "hint": "Default 50, at most 500; at most 32 wait for an answer at once"
+    },
+    {
+      "key": "interval",
+      "label": "Minutes between scans",
+      "hint": "Default 10. Ping, traffic and errors are read every 30 seconds"
+    },
+    {
+      "key": "identify",
+      "label": "Ask devices what they are",
+      "options": [
+        "on",
+        "off"
+      ],
+      "hint": "on: devices with no name are asked theirs over mDNS each scan, and network gear (by its maker) once a day for its own web page, whose title says a switch, an access point, a router… off: never"
+    },
+    {
+      "key": "snmp",
+      "role": "server",
+      "label": "SNMP devices",
+      "lines": true,
+      "hint": "Switches, routers, access points: one per line, host or host:port (port 161 by default). Their ports, traffic, neighbors and forwarding tables"
+    },
+    {
+      "key": "snmp_gateways",
+      "role": "server",
+      "label": "Ask the gateways too",
+      "options": [
+        "on",
+        "off"
+      ],
+      "hint": "on: also ask the gateways found on the subnets scanned, with the same credentials, quietly when they don't answer"
+    },
+    {
+      "key": "version",
+      "role": "server",
+      "label": "SNMP version",
+      "options": [
+        "2c",
+        "1",
+        "3"
+      ],
+      "hint": "Default 2c"
+    },
+    {
+      "key": "community",
+      "role": "server",
+      "label": "SNMP community",
+      "secret": true,
+      "hint": "v1 and v2c; default public"
+    },
+    {
+      "key": "user",
+      "role": "server",
+      "label": "SNMP v3 user",
+      "hint": "Needed for v3; empty for v1 and v2c"
+    },
+    {
+      "key": "auth",
+      "role": "server",
+      "label": "SNMP v3 authentication",
+      "options": [
+        "SHA",
+        "SHA256",
+        "SHA512",
+        "SHA224",
+        "SHA384",
+        "MD5"
+      ],
+      "hint": "v3; default SHA"
+    },
+    {
+      "key": "auth_password",
+      "role": "server",
+      "label": "SNMP v3 authentication passphrase",
+      "secret": true,
+      "hint": "8 characters at least; empty for noAuthNoPriv"
+    },
+    {
+      "key": "priv",
+      "role": "server",
+      "label": "SNMP v3 privacy",
+      "options": [
+        "AES",
+        "DES"
+      ],
+      "hint": "v3; default AES"
+    },
+    {
+      "key": "priv_password",
+      "role": "server",
+      "label": "SNMP v3 privacy passphrase",
+      "secret": true,
+      "hint": "8 characters at least; empty for authNoPriv"
+    },
+    {
+      "key": "switches",
+      "role": "server",
+      "label": "Switches with a login",
+      "lines": true,
+      "hint": "TP-Link Easy Smart switches (TL-SG105E, TL-SG108E…), which have no SNMP: their addresses, one per line. With their login the map reads their ports and finds what's plugged in where"
+    },
+    {
+      "key": "switch_user",
+      "role": "server",
+      "label": "Switch user",
+      "hint": "Default admin"
+    },
+    {
+      "key": "switch_password",
+      "role": "server",
+      "label": "Switch password",
+      "secret": true,
+      "hint": "The switches' web login"
+    },
+    {
+      "key": "behind",
+      "role": "server",
+      "label": "Behind a switch nothing reports",
+      "options": [
+        "guess",
+        "gateway"
+      ],
+      "hint": "guess: when the map knows one switch with an address but can't see into it, the devices that look wired are drawn behind it, as guesses. gateway: they stay on their gateway"
+    },
+    {
+      "key": "agents",
+      "role": "server",
+      "label": "Agents",
+      "lines": true,
+      "hint": "Which agents are on this map: all (the default), their names one per line, or none. Their interfaces and gateways come from their system module, their subnets from their own netmap"
+    },
+    {
+      "key": "online",
+      "role": "server",
+      "label": "Online lookups",
+      "options": [
+        "on",
+        "off"
+      ],
+      "hint": "on: the ISP's address by STUN when the router doesn't say it, and its AS from Team Cymru over DNS, cached a day. off: neither, only the router's WAN address over SNMP"
+    },
+    {
+      "key": "stun",
+      "role": "server",
+      "label": "STUN server",
+      "hint": "Default stun.cloudflare.com:3478"
+    },
+    {
+      "key": "forget",
+      "role": "server",
+      "label": "Forget hosts after days",
+      "hint": "Default 30: hosts a scan found and hasn't seen since are removed. 0: never. Routers, switches and anything edited by hand stay"
+    }
+  ],
+  "actions": [
+    {
+      "name": "scan",
+      "label": "Scan now"
+    },
+    {
+      "name": "edit",
+      "label": "Edit the map",
+      "hidden": true
+    },
+    {
+      "name": "hosts",
+      "label": "Last sweep",
+      "hidden": true,
+      "returns": "json",
+      "cache": 60
+    }
+  ],
+  "records": {
+    "elements": {
+      "key": "id",
+      "write": "edit",
+      "columns": {
+        "id": "text",
+        "kind": "text",
+        "name": "text",
+        "ip": "text",
+        "mac": "text",
+        "vendor": "text",
+        "model": "text",
+        "agent": "text",
+        "tied": "text",
+        "icon": "text",
+        "info": "json",
+        "found": "text",
+        "edited": "json",
+        "hidden": "bool",
+        "first": "int",
+        "last": "int"
+      }
+    },
+    "ports": {
+      "key": "id",
+      "write": "edit",
+      "columns": {
+        "id": "text",
+        "element": "text",
+        "name": "text",
+        "index": "int",
+        "mac": "text",
+        "speed": "int",
+        "state": "text",
+        "vlans": "json"
+      }
+    },
+    "links": {
+      "key": "id",
+      "write": "edit",
+      "columns": {
+        "id": "text",
+        "a": "text",
+        "aport": "text",
+        "b": "text",
+        "bport": "text",
+        "kind": "text",
+        "via": "text",
+        "guess": "bool",
+        "speed": "int",
+        "band": "text",
+        "found": "text",
+        "edited": "json",
+        "hidden": "bool",
+        "last": "int",
+        "first": "int"
+      }
+    },
+    "views": {
+      "key": "id",
+      "write": "edit",
+      "columns": {
+        "id": "text",
+        "view": "text",
+        "element": "text",
+        "x": "real",
+        "y": "real",
+        "hidden": "bool"
+      }
+    }
+  },
+  "table": {
+    "nodeCount": "int",
+    "linkCount": "int",
+    "downCount": "int",
+    "isp.rx": "int",
+    "isp.tx": "int",
+    "isp.up": "bool"
+  },
+  "tables": {
+    "nodes": {
+      "from": "nodes",
+      "columns": {
+        "id": "text",
+        "up": "bool",
+        "rtt": "real",
+        "loss": "real"
+      }
+    },
+    "ports": {
+      "from": "ports",
+      "columns": {
+        "id": "text",
+        "element": "text",
+        "port": "text",
+        "rx": "int",
+        "tx": "int",
+        "rxp": "real",
+        "txp": "real",
+        "errors": "real",
+        "discards": "real"
+      }
+    }
+  },
+  "history": {
+    "key": [
+      "nodes/id",
+      "ports/id",
+      "ports/element"
+    ]
+  },
+  "size": [
+    8,
+    5
+  ],
+  "widgets": [
+    {
+      "name": "map",
+      "label": "Network map",
+      "description": "The network as a graph: every device found and how it's connected, with traffic and loss. Views and what each node shows are in its corner menu; who may edit can move, add, link and hide devices.",
+      "size": [
+        8,
+        5
+      ],
+      "min": [
+        4,
+        3
+      ],
+      "choices": [
+        {
+          "key": "view",
+          "label": "View",
+          "show": "menu",
+          "from": "records:views",
+          "value": "view"
+        },
+        {
+          "key": "fields",
+          "label": "Show",
+          "show": "menu",
+          "multiple": true,
+          "options": [
+            [
+              "rtt",
+              "Ping time"
+            ],
+            [
+              "loss",
+              "Loss"
+            ]
+          ],
+          "default": [
+            "loss"
+          ]
+        }
+      ],
+      "layout": [
+        {
+          "element": "network",
+          "nodes": "records:elements",
+          "links": "records:links",
+          "positions": "records:views",
+          "view": "{opt.view}",
+          "node": {
+            "id": "{id}",
+            "label": "{name}",
+            "sub": "{ip}",
+            "icon": "{icon}",
+            "kind": "{kind}",
+            "tone": "{state}",
+            "tones": {
+              "down": "bad",
+              "*": ""
+            },
+            "feed": "{tied}"
+          },
+          "link": {
+            "id": "{id}",
+            "from": "{a}",
+            "to": "{b}",
+            "kind": "{kind}",
+            "fromPort": "{aport}",
+            "toPort": "{bport}"
+          },
+          "nodeStats": "nodes",
+          "linkStats": "links",
+          "flow": "bps",
+          "nodeFields": [
+            {
+              "key": "rtt",
+              "label": "Ping",
+              "unit": "ms",
+              "warn": 50,
+              "bad": 200,
+              "when": {
+                "opt.fields": "rtt"
+              }
+            },
+            {
+              "key": "loss",
+              "label": "Loss",
+              "unit": "%",
+              "warn": 1,
+              "bad": 5,
+              "when": {
+                "opt.fields": "loss"
+              }
+            }
+          ],
+          "linkFields": [
+            {
+              "key": "bps",
+              "format": "bytes"
+            },
+            {
+              "key": "speed",
+              "label": "Speed",
+              "unit": "Mb/s",
+              "tip": true
+            },
+            {
+              "key": "band",
+              "label": "Band",
+              "tip": true
+            }
+          ],
+          "edit": true,
+          "label": "Network map"
+        }
+      ]
+    },
+    {
+      "name": "devices",
+      "label": "Devices",
+      "description": "Every device the map knows: what it is, its addresses, how it was found and when it was last seen.",
+      "size": [
+        8,
+        4
+      ],
+      "min": [
+        4,
+        2
+      ],
+      "layout": [
+        {
+          "element": "table",
+          "rows": "records:elements",
+          "empty": "Nothing found yet: the first scan is under way",
+          "columns": [
+            {
+              "key": "name",
+              "label": "Name"
+            },
+            {
+              "key": "kind",
+              "label": "Kind"
+            },
+            {
+              "key": "ip",
+              "label": "IP"
+            },
+            {
+              "key": "mac",
+              "label": "MAC"
+            },
+            {
+              "key": "vendor",
+              "label": "Maker"
+            },
+            {
+              "key": "found",
+              "label": "Found by"
+            },
+            {
+              "key": "last",
+              "label": "Last seen",
+              "format": "time"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "isp",
+      "label": "Internet",
+      "description": "The internet connection: the ISP's name and AS number, the public address, and traffic through the router's WAN port.",
+      "size": [
+        4,
+        2
+      ],
+      "min": [
+        3,
+        2
+      ],
+      "layout": [
+        {
+          "element": "col",
+          "when": "isp",
+          "items": [
+            {
+              "element": "indicator",
+              "value": "isp.up",
+              "map": {
+                "true": "Online",
+                "false": "Offline",
+                "*": "Unknown"
+              },
+              "tones": {
+                "true": "good",
+                "false": "bad",
+                "*": "off"
+              }
+            },
+            {
+              "element": "keyValue",
+              "items": [
+                [
+                  "ISP",
+                  "{isp.name}"
+                ],
+                [
+                  "AS",
+                  "{isp.asn}"
+                ],
+                [
+                  "Public IP",
+                  "{isp.ip}"
+                ],
+                [
+                  "In/s",
+                  "{isp.rx|bytes}"
+                ],
+                [
+                  "Out/s",
+                  "{isp.tx|bytes}"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "element": "empty",
+          "text": "No internet connection found yet",
+          "when": {
+            "nodeCount": 0
+          }
+        }
+      ]
+    },
+    {
+      "name": "summary",
+      "label": "Summary",
+      "description": "How many devices and links the map has, and how many devices are down.",
+      "size": [
+        4,
+        2
+      ],
+      "min": [
+        3,
+        2
+      ],
+      "layout": [
+        {
+          "element": "grid",
+          "n": 3,
+          "items": [
+            {
+              "element": "stat",
+              "label": "Devices",
+              "value": "nodeCount",
+              "digits": 0
+            },
+            {
+              "element": "stat",
+              "label": "Links",
+              "value": "linkCount",
+              "digits": 0
+            },
+            {
+              "element": "stat",
+              "label": "Down",
+              "value": "downCount",
+              "digits": 0,
+              "warn": 1,
+              "bad": 3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "traffic",
+      "label": "Internet traffic",
+      "description": "Traffic in and out through the router's WAN port, over the dashboard's time range.",
+      "size": [
+        6,
+        3
+      ],
+      "min": [
+        3,
+        2
+      ],
+      "layout": [
+        {
+          "element": "chart",
+          "series": [
+            {
+              "key": "isp.rx",
+              "label": "In"
+            },
+            {
+              "key": "isp.tx",
+              "label": "Out"
+            }
+          ],
+          "unit": "B/s",
+          "min": 0,
+          "when": "isp"
+        }
+      ]
+    }
+  ]
+}

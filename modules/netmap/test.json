@@ -1,0 +1,20 @@
+{
+  "cases": [
+    { "name": "an empty scope maps nothing", "settings": { "subnets": "none", "agents": "none", "online": "off" },
+      "expect": { "values": { "nodeCount": 0, "linkCount": 0, "downCount": 0 }, "fields": ["nodes", "ports", "scanned"] } },
+    { "name": "a larger subnet when allowed", "settings": { "subnets": "127.0.0.0/16", "largest": "/16", "agents": "none", "online": "off" },
+      "expect": { "values": { "nodeCount": 0 }, "fields": ["scanned"] } },
+    { "name": "refuses a subnet over the largest", "settings": { "subnets": "10.0.0.0/8" }, "expect": { "error": "larger than /20" } },
+    { "name": "refuses what isn't a subnet", "settings": { "subnets": "192.168.1.0/24\nnope" }, "expect": { "error": "isn't a subnet" } },
+    { "name": "refuses IPv6 subnets", "settings": { "subnets": "fd00::/64" }, "expect": { "error": "only IPv4" } },
+    { "name": "refuses a bad SNMP device", "settings": { "subnets": "none", "snmp": "switch!" }, "expect": { "error": "SNMP device" } },
+    { "name": "v3 needs a user", "settings": { "subnets": "none", "version": "3" }, "expect": { "error": "needs a user" } },
+    { "name": "refuses a bad agent name", "settings": { "subnets": "none", "agents": "desk/../x" }, "expect": { "error": "isn't an agent name" } },
+    { "name": "refuses a bad rate", "settings": { "rate": "fast" }, "expect": { "error": "Pings a second" } },
+    { "name": "an agent sweeps its subnets", "role": "agent", "settings": { "subnets": "127.0.0.1/32" },
+      "expect": { "values": { "subnets.0": "127.0.0.1/32", "nodeCount": 0 }, "fields": ["self.host", "scanned"] } },
+    { "name": "an agent's last sweep", "role": "agent", "settings": { "subnets": "none" }, "action": "hosts", "expect": { "fields": ["nodes"] } },
+    { "name": "scan now", "settings": { "subnets": "none", "agents": "none", "online": "off" }, "action": "scan", "expect": { "output": "^Scanning now" } },
+    { "name": "edit is only a permission", "settings": { "subnets": "none", "agents": "none", "online": "off" }, "action": "edit", "expect": { "output": "^$" } }
+  ]
+}

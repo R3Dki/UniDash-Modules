@@ -1,0 +1,16 @@
+#!/bin/sh
+# Runs the collector built for this machine (see build.sh). As a server source it maps a network and prints each
+# node's and port's figures every 30 seconds; on an agent it sweeps the agent's own subnets for the server's maps.
+case $0 in */*) dir=${0%/*} ;; *) dir=. ;; esac
+case $(uname -m) in
+x86_64 | amd64) arch=amd64 ;;
+aarch64 | arm64) arch=arm64 ;;
+armv6l | armv7l | armv8l) arch=arm ;;
+*) arch=none ;;
+esac
+bin=$dir/bin/linux-$arch
+if [ ! -x "$bin" ]; then
+	echo "netmap: no collector for this machine ($(uname -m)); bin/ has linux-amd64, linux-arm64 and linux-arm" >&2
+	exit 1
+fi
+exec "$bin" "$@"
