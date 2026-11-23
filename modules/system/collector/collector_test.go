@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"reflect"
 	"strings"
@@ -40,6 +41,11 @@ func fakeAddrs(t *testing.T) {
 	t.Cleanup(func() { ifaceAddrs = old })
 	ifaceAddrs = func() map[string][2][]string {
 		return map[string][2][]string{"eth0": {{"192.168.1.10/24"}, {"2001:db8::10/64"}}}
+	}
+	oldLinks := wifiLinks
+	t.Cleanup(func() { wifiLinks = oldLinks })
+	wifiLinks = func() map[string]wifiLink {
+		return map[string]wifiLink{"wlan0": {5180, 433, -60}, "eth0": {2412, 54, -40}}
 	}
 }
 
@@ -335,7 +341,11 @@ func TestCollect(t *testing.T) {
 	eth := nets[0].(map[string]any)
 	near("eth0 rx", eth["rx"], 10000)
 	eq(t, "eth0 ipv4", eth["ipv4"], []any{"192.168.1.10/24"})
-	eq(t, "wifi signal", nets[1].(map[string]any)["signal"], -52.0)
+	eq(t, "wifi signal, /proc/net/wireless's", nets[1].(map[string]any)["signal"], -52.0)
+	eq(t, "wifi channel", nets[1].(map[string]any)["freq"], 5180.0)
+	eq(t, "wifi speed, its sending rate", nets[1].(map[string]any)["speed"], 433.0)
+	eq(t, "only on Wi-Fi", eth["freq"], nil)
+	eq(t, "eth0 speed its own", eth["speed"], 1000.0)
 	eq(t, "gpus", len(got["gpus"].([]any)), 3)
 	eq(t, "info kept", got["info"].(map[string]any)["hostname"], "testbox")
 	eq(t, "nothing cut", got["truncated"], nil)
@@ -386,4 +396,22 @@ func TestClean(t *testing.T) {
 	eq(t, "placeholder", clean(" To Be Filled By O.E.M. "), "")
 	eq(t, "controls", clean("a\x01b\tc"), "abc")
 	eq(t, "long", len(clean(strings.Repeat("z", 300))), 128)
+}
+
+func TestNetlinkAttrs(t *testing.T) {
+	b := append(nlAttr(4, []byte("wlan0\x00")), nlAttr(38|0x8000, []byte{0x3c, 0x14, 0, 0})...)
+	eq(t, "padded", len(b), 12+8)
+	a := nlAttrs(b)
+	eq(t, "name", string(a[4]), "wlan0\x00")
+	eq(t, "flags dropped", len(a[38]), 4)
+	eq(t, "cut short", len(nlAttrs(b[:14])), 1)
+
+	u32 := binary.NativeEndian.AppendUint32(nil, 4333)
+	rate, signal := staInfo(append(nlAttr(7, []byte{0xc4}), nlAttr(8|0x8000, nlAttr(5, u32))...))
+	eq(t, "rate in Mb/s", rate, int64(433))
+	eq(t, "signal signed", signal, int64(-60))
+	rate, _ = staInfo(nlAttr(8, nlAttr(1, binary.NativeEndian.AppendUint16(nil, 65))))
+	eq(t, "old 16-bit rate rounded", rate, int64(7))
+	rate, signal = staInfo(nil)
+	eq(t, "nothing", rate+signal, int64(0))
 }

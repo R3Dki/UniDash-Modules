@@ -198,6 +198,8 @@ func (c *collector) collect() obj {
 
 	addrs := ifaceAddrs()
 	wifi := wireless(c.root)
+	var links map[string]wifiLink
+	asked := false // nl80211 is asked once a sample
 	var nets []obj
 	for _, name := range cur.ifs {
 		if name == "lo" {
@@ -209,6 +211,21 @@ func (c *collector) collect() obj {
 		o := c.nets[name].clone()
 		pn, havePrev := prev.nets[name]
 		netLive(o, c.root, name, pn, cur.nets[name], havePrev, secs)
+		if o["type"] == "wifi" {
+			if !asked {
+				links, asked = wifiLinks(), true
+			}
+			l := links[name]
+			if l.freq > 0 {
+				o["freq"] = l.freq
+			}
+			if l.rate > 0 {
+				o["speed"] = l.rate // its sending rate, as NetworkManager shows a Wi-Fi link's speed
+			}
+			if l.signal < 0 {
+				o["signal"] = l.signal // /proc/net/wireless's, below, wins: not every kernel has it
+			}
+		}
 		o.set("ipv4", addrs[name][0])
 		o.set("ipv6", addrs[name][1])
 		if s, ok := wifi[name]; ok {

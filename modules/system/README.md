@@ -25,7 +25,8 @@ the server itself. Its history keeps every value, so the charts go back as far a
 - `cores` (each core's use and clock), `procs`, `threads`, `users` (login sessions);
 - `memory` (every `/proc/meminfo` figure worth showing), `swap`, `swaps` (each swap device or file), `zram`;
 - `filesystems`, `drives` (what each drive is, with its reads, writes, IO operations, busy % and temperature);
-- `net` (each interface with its addresses, rates and errors), `route` (the default gateways), `dns`;
+- `net` (each interface with its addresses, rates, errors and link `speed` in Mb/s; a Wi-Fi one's `signal` in dBm,
+  `freq`, its channel in MHz, and as its `speed` the rate it's sending at now, as `iw dev` and NetworkManager show them), `route` (the default gateways), `dns`;
 - `gpus` (each GPU with its use, VRAM, temperature, power and clock), `sensors` (every hwmon reading),
   `batteries`, `adapters`;
 - `info`: hostname, OS, kernel, architecture, init, product, board, chassis, BIOS, boot time, locale, time zone,
