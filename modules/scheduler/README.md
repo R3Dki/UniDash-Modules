@@ -1,12 +1,47 @@
 # Scheduler
 
-Rules that run by themselves. Each rule is **when** (a trigger), **if** (optional conditions) and **do** (actions, in order). Build them in the widget's editor; they're saved as JSON in the source's *Rules* setting (a list of rules, or `{"rules": [...], "routes": [...], "silences": [...], "quiet": [...]}` once there are routes, silences or quiet hours), and the full format is described at the top of UniDash's `schedule.go`. The engine is built into the `unidash` binary (`unidash schedule`); `run` only starts it.
+Rules that run by themselves. Each rule is **when** (a trigger), **if** (optional conditions) and **do** (actions, in order). Build them in the widget's forms; the engine is built into the `unidash` binary (`unidash schedule`, with the full format at the top of UniDash's `schedule.go`), and `run` only starts it.
 
 - **When**: a date and time, each day of a period, a repeating schedule, a weekly plan, whenever a feed's data changes, or a **log query** (below).
-- **If**: live values, a feed that has gone quiet, the time of day, days and dates, grouped as *all of* / *any of*, nested, and *not*.
+- **If**: live values, a feed that has gone quiet, the time of day, days and dates, grouped as *All of* / *Any of*, nested, and *Not*.
 - **Do**: press buttons of other server sources, wait, and notify: a notice in the widget, a message through a `notify` source, or a page of an on-call escalation chain (through a [route](#paging-on-call)); and open an [incident](#incident-steps) on UniDash.
 
 Set the source's *Runs as* to a user with only the buttons (and feeds) it needs: it presses, queries and sends as that user.
+
+## Where rules are kept
+
+Rules, routes, silences and quiet hours are rows of the module's [records](http://192.168.1.51:3000/tony/UniDash/src/branch/main/docs/modules.md#records), each source with its own: tables `rules`, `routes`, `silences` and `quiet`, one row each. The engine reads them as it starts and again as soon as one changes, without restarting: a rule nobody changed carries on as it was, and a changed one keeps its state (when it last ran, a pause, its alerts). Every change by a person is in the audit log.
+
+A source made with an older version kept them in its *Rules* setting: the server moves that into the records the first time the source starts with this version, and takes the setting away. A setting that isn't valid JSON stays where it is, and the widget shows what's wrong with it, as it did before (such a setting couldn't run then either).
+
+Who may change what is by the module's buttons, in *Server settings → Users*:
+
+| Button | Lets them |
+|---|---|
+| *Edit rules* (`edit-rules`) | add, change and delete rules |
+| *Edit routes and quiet hours* (`edit-alerting`) | add, change and delete routes and quiet hours |
+| *Silence alerts* (`silence`) | add, change and end silences, so whoever is on call can silence without editing rules |
+| *Run now*, *Pause*, *Resume*, *Skip the next run* | press them on a rule |
+| *Open an incident* | open an incident from a firing alert |
+
+Whoever may edit rules may make the scheduler press whatever *Runs as* may: give it only to those who may press those buttons themselves.
+
+The columns are named as in the rules format, with `catch_up` for `catchUp`, `group_by` for `groupBy`, `group_wait` and `group_interval`; `when`, `if` and `do` are JSON. Rules and routes also have `order`: routes are tried from the lowest, and rows without one come last, by key. A script (or `"$UNIDASH_BIN" api` from another module) can write them through the records API:
+
+```sh
+unidash api PUT /api/feeds/server/home-rules/records/rules/lights '{"name": "Lights off", "when": {"week": {"mon": ["23:30"]}}, "do": [{"press": "server/lights", "button": "off"}]}'
+```
+
+## The widget
+
+The *Scheduler* widget has four tabs:
+
+- **Rules**: each rule with its state, when it runs next and how its last run went (or what's wrong with it). *Run now*, and in its ⋯ menu *Pause* or *Resume*, *Skip the next run*, *Edit*, *Duplicate* (switched off) and *Delete*. *New rule* opens the form: the kind of trigger and its times, the conditions (groups nest), the actions in order, and a *JSON* button for the rule as the engine reads it. Rules an [SLO](http://192.168.1.51:3000/tony/UniDash/src/branch/main/docs/slo.md) adds show here too, but belong to the SLO, so they have no *Edit*.
+- **History**: each run, why it ran and how it went; firing and resolved alerts too.
+- **Notices**: what rules showed in the widget.
+- **Alerting**: routes, silences and quiet hours, each with *New*, *Edit* and *Delete* (*End it* for a silence), and how many notifications quiet hours hold.
+
+Each button shows only to those who may press it.
 
 ## Alerts on log queries
 
@@ -25,16 +60,16 @@ Set the source's *Runs as* to a user with only the buttons (and feeds) it needs:
 - A query that fails shows as the rule's problem and is tried again next time; it never fires.
 - The widget shows each rule's firing series with their labels and value, and pending ones dimmed. Firing and resolved alerts go in the history. *Pause* keeps tracking alerts but runs nothing; *Skip* leaves out the next time it fires.
 
-Log query rules aren't available in the old one-rule-per-line format: use JSON or the editor.
+Log query rules are made in the form, or written as JSON.
 
 ## The Alerts widget
 
-The module has two widgets: *Scheduler* (the rules, history, notices and alerting) and *Alerts*, a list of every query rule's alerts, firing first, then pending, then resolved (kept an hour), the most severe first. Each shows its rule's name, its value (or "no data"), how long it has been so, the severity of the rule's first notify step (`bad` → critical, `warn` → warning, else info) and its labels as chips, with `silenced` or `held` for alerts a silence or quiet hours keep quiet, and an [Incident](#incident-steps) button on firing ones. They come from the same messages: each rule in `rules` has `alerts`, each `{ labels, state, since, value, noData, silenced, held }`.
+The module's second widget, *Alerts*, lists every query rule's alerts: firing first, then pending, then resolved (kept an hour), the most severe first. Each shows its rule's name, its value (or "no data"), how long it has been so, its severity (the tone of the rule's first notify step: `bad` → critical, `warn` → warning, else info) and its labels as chips. A firing or pending alert has **Silence**, which opens a silence of its labels and rule for an hour (*+1h*, *+4h*, *+1d*, *+1w* change that), and a firing one **Incident**, which opens an [incident](#incident-steps) with it, or joins the open one it's in. In the messages each rule in `rules` has its `alerts`, and `alerts` (and `firing`, the firing ones) lists them all, each with `rule`, `name`, `id`, `state`, `since`, `value`, `labels`, `severity`, `match` (its labels and `rule`), and `silenced` or `held` when a silence or quiet hours keep it quiet.
 
 Its options, in the card's *Edit* dialog:
 
 - **Group by**: a label, like `unit`, puts the alerts under a heading per value, with how many fire; `rule` groups them by rule.
-- **Only firing alerts** leaves out pending and resolved ones.
+- **Show**: every alert, or only firing ones.
 
 ## Notify steps
 
@@ -60,9 +95,9 @@ The text, the title and press `args` are Go templates with `.labels` (a map, so 
 
 opens an [incident](http://192.168.1.51:3000/tony/UniDash/src/branch/main/docs/incidents.md) on UniDash, with the alert on its timeline. `title` is a template like a notice's (default the rule's name), `severity` is `critical` (the default), `major` or `minor`, and `page` (optional) is an on-call escalation chain the incident pages. While that incident is open, the same alert (the rule and the series' labels) firing again joins it instead of opening another, and its later firings and resolutions go on its timeline by themselves; a resolution opens nothing. The step's result in the history says `opened incident 7` or `joined incident 7`. The scheduler's *Runs as* user (if any) needs *On-call → Page an escalation chain* for `page`.
 
-In the editor it's the action *Open an incident*: a title, a severity and, with UniDash's on-call set up, the chain to page. A firing alert in both widgets also has an **Incident** button, for anyone logged in: it opens an incident with that alert, or the open one it's in, and goes to its page.
+In the form it's the action *Open an incident*: a title, a severity and, with UniDash's on-call set up, the chain to page. A firing alert in the *Alerts* widget also has an **Incident** button (*Open an incident*): it opens an incident with that alert, or joins the open one it's in, and says which; the incident is on UniDash's *Incidents* page.
 
-[SLOs](http://192.168.1.51:3000/tony/UniDash/src/branch/main/docs/slo.md) add their burn-rate alerts to the scheduler source they name, as rules `slo-<id>-fast`, `slo-<id>-medium` and `slo-<id>-slow`: they show and fire like the others, but belong to the SLO and aren't in the *Rules* setting, so the editor doesn't change them.
+[SLOs](http://192.168.1.51:3000/tony/UniDash/src/branch/main/docs/slo.md) add their burn-rate alerts to the scheduler source they name, as rules `slo-<id>-fast`, `slo-<id>-medium` and `slo-<id>-slow`: they show and fire like the others, but belong to the SLO and aren't in the records, so the widget doesn't change them.
 
 ## Routes
 
@@ -86,7 +121,7 @@ Routes, silences and quiet hours match labels: the alert's series labels, plus `
 { "match": { "severity": "critical" }, "chain": "platform" }
 ```
 
-A route with `chain` instead of `send` pages that escalation chain of UniDash's on-call (its `docs/oncall.md`): the chain notifies whoever is on call, then the next people, until someone acknowledges. In the widget: *Send to → Escalation chain platform*.
+A route with `chain` instead of `send` pages that escalation chain of UniDash's on-call (its `docs/oncall.md`): the chain notifies whoever is on call, then the next people, until someone acknowledges. In the form: *Sends them to → An escalation chain*.
 
 - Each alert pages on its own, keyed by the rule and the alert's labels, so the same alert again (a rule's `again`, a route's `repeat`) joins its open page instead of paging again.
 - With `"resolved": true` on the rule, the alert's end resolves its page. Rules that aren't query rules have one page at a time, resolved by hand.
@@ -100,7 +135,7 @@ A route with `chain` instead of `send` pages that escalation chain of UniDash's 
 "silences": [{ "id": "s1", "match": { "unit": "nginx.service" }, "until": "2026-11-20T08:00", "comment": "upgrading", "by": "tony" }]
 ```
 
-Until then, the notices a silence matches are kept in, widget notices too. Its alerts still move through pending, firing and resolved, and presses still happen. The widget marks them *silenced*. A silence needs at least one matcher. From a firing alert, *Silence* opens one prefilled with its labels and rule, for 1 hour, 4 hours, 1 day, 1 week or until a time. The *Alerting* tab lists silences and ends them. Silences are saved with the rules (saving restarts the engine, which keeps its alerts), and the widget drops ones that ended over a week ago.
+Until then, the notices a silence matches are kept in, widget notices too. Its alerts still move through pending, firing and resolved, and presses still happen. The *Alerts* widget marks them *silenced*. A silence needs at least one matcher. From an alert, *Silence* opens one prefilled with its labels and rule, for an hour. The *Alerting* tab lists silences and ends them, and the engine deletes those that ended over a week ago.
 
 ## Quiet hours
 
@@ -110,6 +145,4 @@ Until then, the notices a silence matches are kept in, widget notices too. Its a
 
 During quiet hours, notifications to notify sources are held, except those matching `except`. When the quiet hours end, what was held goes out as one summary per source and channels, titled "(held during quiet hours)". An alert that was resolved while its firing notice was held is **dropped**: neither notice goes out. Widget notices aren't held. Past midnight, quiet hours belong to the day they started on, and without `days` they apply every day. The widget marks held alerts *held*, and the *Alerting* tab shows how many notifications are waiting.
 
-Groups waiting, repeats and held notifications are kept with the engine's state, in the source's own folder, so they survive the engine restarting (when rules are saved) and the server restarting.
-
-Only admins edit routes, silences and quiet hours, since they're part of the source's settings.
+Groups waiting, repeats and held notifications are kept with the engine's state, in the source's own folder, so they survive the engine and the server restarting.

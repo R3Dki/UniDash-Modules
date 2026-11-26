@@ -7,14 +7,14 @@ What's planned for the modules, and the UniDash features they need. Updated as m
 
 One module (or a small group) at a time, each reviewed before the next.
 
-- **Done**: system (with its Go collector), power.
+- **Done**: system (with its Go collector), power, scheduler (rules as records, edited with forms).
 - **Next, suggested order**:
   1. logs, files, docker: the log modules, sharing the log viewer.
   2. weather.
   3. prometheus, influxdb, sql, jsonapi: the data sources.
   4. syslog, loki, otlp, zipkin, jaeger, pyroscope: the receivers, one module per protocol.
   5. probe, load.
-  6. scheduler, notify.
+  6. notify.
 
 ## New modules: network infrastructure
 
@@ -98,5 +98,7 @@ All network gear and its functions: whatever else the network has, as the module
 
 ## Later
 
+- **Custom UI elements from modules**: a way for a module to bring layout elements of its own, for what the built-in
+  ones can't show, usable in its layouts like the built-in elements (noted 2026-11-26).
 - **Windows and macOS agents**: after the modules, not a priority.
 - **Device modules** (solar inverters, smart plugs, UPSes and the like over MQTT, Modbus and SNMP): when wanted.

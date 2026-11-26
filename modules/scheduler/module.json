@@ -1,29 +1,273 @@
 {
+  "api": 1,
   "name": "Scheduler",
-  "version": "2.4.0",
-  "description": "Rules that run by themselves: when a time comes, on a repeating schedule or a weekly plan, when data changes, or as alerts on log queries (each series firing on its own, pending, firing and resolved), and if conditions on live data, the time or the day hold, it presses buttons of other server sources, waits, shows notices and sends them through the notify module, by routes (grouped, repeated, or paging an on-call escalation chain), with silences and quiet hours. Admins build rules in the widget's editor. Set Runs as below to limit what it may press and query; everything it presses shows in the audit log.",
+  "version": "3.0.0",
+  "description": "Rules that run by themselves: at a time, on a schedule or a weekly plan, when data changes, or as alerts on log queries. If conditions hold, they press other sources' buttons, wait, and send notices, through notify sources and routes, with silences and quiet hours. Build rules in the widget; set Runs as to limit what it may press. Everything it presses is in the audit log.",
   "runs": ["server"],
   "capabilities": ["control"],
   "size": [6, 4],
-  "widgets": [
-    { "name": "rules", "label": "Scheduler", "description": "Rules with their state, the history of runs, notices, and alerting: routes, silences and quiet hours" },
-    { "name": "alerts", "label": "Alerts", "description": "The alerts of rules on log queries: firing first, then pending and resolved", "size": [4, 4], "min": [3, 2],
-      "report": [{ "element": "list", "rows": "rules", "empty": "No rules yet", "item": { "label": "{name}", "sub": "{result}", "value": "{state}", "tone": "{state}", "tones": { "firing": "bad", "broken": "bad", "pending": "warn", "running": "accent", "met": "good", "watching": "good", "waiting": "neutral", "done": "neutral", "paused": "off", "disabled": "off" } } }] }
-  ],
-  "settings": [
-    { "key": "rules", "label": "Rules", "lines": true, "role": "server",
-      "hint": "Easiest with the editor in the scheduler's widget. Saved here as a JSON list of rules, each { id, name, enabled, when, if, do, cooldown, catchUp }, or as { rules, routes, silences, quiet } once there are routes, silences or quiet hours (all described in the module's README), which you can also edit by hand. The old format, one rule per line like at 23:30 mon-fri: press server/desk-power shutdown, still works; the editor turns it into JSON." }
-  ],
+  "keep": 1,
   "actions": [
-    { "name": "run", "label": "Run a rule now" },
-    { "name": "pause", "label": "Pause a rule" },
-    { "name": "resume", "label": "Resume a rule" },
-    { "name": "skip", "label": "Skip a rule's next run" }
+    { "name": "run", "label": "Run now" },
+    { "name": "pause", "label": "Pause" },
+    { "name": "resume", "label": "Resume" },
+    { "name": "skip", "label": "Skip the next run" },
+    { "name": "incident", "label": "Open an incident" },
+    { "name": "edit-rules", "label": "Edit rules", "hidden": true },
+    { "name": "edit-alerting", "label": "Edit routes and quiet hours", "hidden": true },
+    { "name": "silence", "label": "Silence alerts", "hidden": true }
   ],
-  "report": [
-    { "element": "list", "rows": "rules", "empty": "No rules yet",
-      "item": { "label": "{name}", "sub": "{sentence}", "value": "{state}", "tone": "{state}", "tones": { "firing": "bad", "broken": "bad", "pending": "warn", "running": "accent", "met": "good", "watching": "good", "waiting": "neutral", "done": "neutral", "paused": "off", "disabled": "off" } } },
-    { "element": "table", "rows": "history", "empty": "No runs yet",
-      "columns": [{ "key": "t", "label": "When", "format": "time" }, { "key": "name", "label": "Rule" }, { "key": "why", "label": "Why" }, { "key": "ok", "label": "Result", "type": "check" }] }
+  "records": {
+    "rules": { "key": "id", "write": "edit-rules", "columns": {
+      "id": "text", "order": "real", "name": "text", "enabled": "bool", "when": "json", "if": "json", "do": "json", "cooldown": "text", "catch_up": "text" } },
+    "routes": { "key": "id", "write": "edit-alerting", "columns": {
+      "id": "text", "order": "real", "match": "json", "send": "text", "chain": "text", "channels": "text", "continue": "bool",
+      "group_by": "json", "group_wait": "text", "group_interval": "text", "repeat": "text" } },
+    "silences": { "key": "id", "write": "silence", "columns": { "id": "text", "match": "json", "until": "text", "comment": "text", "by": "text" } },
+    "quiet": { "key": "id", "write": "edit-alerting", "columns": { "id": "text", "from": "text", "to": "text", "days": "json", "except": "json" } }
+  },
+  "forms": {
+    "rule": {
+      "table": "rules", "title": "Rule", "prefix": "r",
+      "new": { "enabled": true, "when": { "every": { "n": 1, "unit": "day", "at": ["08:00"] } }, "do": [{ "notify": "", "tone": "info" }] },
+      "defs": {
+        "cond": { "type": "choice", "box": true, "variants": [
+          { "label": "Always" },
+          { "key": "value", "label": "A value", "field": { "type": "value", "label": "Feed", "required": true }, "fields": [
+            { "type": "choice", "label": "Compare", "variants": [
+              { "key": "above", "label": "is above", "field": { "type": "number", "label": "Value" } },
+              { "key": "atLeast", "label": "is at least", "field": { "type": "number", "label": "Value" } },
+              { "key": "below", "label": "is below", "field": { "type": "number", "label": "Value" } },
+              { "key": "atMost", "label": "is at most", "field": { "type": "number", "label": "Value" } },
+              { "key": "between", "label": "is between", "field": { "type": "list", "length": 2, "item": { "type": "number" }, "label": "From and to" } },
+              { "key": "is", "label": "is", "field": { "type": "text", "typed": true, "label": "Value", "placeholder": "text, a number, true or false" } },
+              { "key": "isNot", "label": "is not", "field": { "type": "text", "typed": true, "label": "Value", "placeholder": "text, a number, true or false" } },
+              { "key": "changed", "label": "changed", "value": true }
+            ] }
+          ] },
+          { "key": "stale", "label": "No data for a while", "field": { "type": "select", "from": "feeds", "label": "Feed", "required": true },
+            "fields": [{ "key": "for", "type": "duration", "label": "For", "default": "5m", "required": true }] },
+          { "key": "time", "label": "A time of day", "field": { "type": "group", "fields": [
+            { "key": "from", "type": "time", "label": "From", "required": true }, { "key": "to", "type": "time", "label": "To", "required": true }] } },
+          { "key": "days", "label": "Days of the week", "field": { "type": "days", "label": "Days" } },
+          { "key": "dates", "label": "Dates", "field": { "type": "group", "fields": [
+            { "key": "from", "type": "date", "label": "From", "required": true }, { "key": "to", "type": "date", "label": "To", "required": true }] } },
+          { "key": "all", "label": "All of", "field": { "type": "list", "item": { "type": "ref", "ref": "cond" }, "add": "Add a condition" } },
+          { "key": "any", "label": "Any of", "field": { "type": "list", "item": { "type": "ref", "ref": "cond" }, "add": "Add a condition" } },
+          { "key": "not", "label": "Not", "field": { "type": "ref", "ref": "cond" } }
+        ] },
+        "step": { "type": "choice", "box": true, "variants": [
+          { "key": "press", "label": "Press a button", "field": { "type": "select", "from": "feeds", "server": true, "buttons": true, "label": "Source", "required": true }, "fields": [
+            { "key": "button", "type": "select", "from": "actions", "feed": "press", "label": "Button", "required": true },
+            { "key": "args", "type": "map", "label": "Send with it", "keyLabel": "argument", "valueLabel": "value", "add": "Add an argument" },
+            { "key": "retry", "type": "number", "label": "Tries again if it fails", "min": 0, "max": 5 }
+          ] },
+          { "key": "wait", "label": "Wait", "field": { "type": "duration", "label": "For", "required": true, "default": "30s" } },
+          { "key": "notify", "label": "Notify", "field": { "type": "text", "label": "Text", "lines": 2, "required": true,
+            "hint": "{{.rule}}, and for log query alerts {{.labels.unit}}, {{.value}} and {{.state}}, fill in" }, "fields": [
+            { "key": "tone", "type": "select", "label": "Tone", "options": [["info", "Info"], ["good", "Good"], ["warn", "Warning"], ["bad", "Bad"]], "default": "info" },
+            { "key": "send", "type": "select", "label": "Send to", "options": [["", "This widget"], ["route", "Through the routes"]], "from": "feeds", "module": "notify", "server": true },
+            { "key": "channels", "type": "text", "label": "Channels", "placeholder": "like phone,mail; empty for the source's own", "show": { "send": true } },
+            { "key": "title", "type": "text", "label": "Title", "placeholder": "the rule's name", "show": { "send": true } }
+          ] },
+          { "key": "incident", "label": "Open an incident", "field": { "type": "group", "fields": [
+            { "key": "title", "type": "text", "label": "Title", "placeholder": "the rule's name" },
+            { "key": "severity", "type": "select", "label": "Severity", "options": [["critical", "Critical"], ["major", "Major"], ["minor", "Minor"]], "default": "critical" },
+            { "key": "page", "type": "select", "label": "Page", "options": [["", "Nobody"]], "from": "chains" }
+          ] } }
+        ] }
+      },
+      "fields": [
+        { "key": "name", "type": "text", "label": "Name", "placeholder": "Optional, like Desk off at night" },
+        { "key": "enabled", "type": "bool", "label": "On", "default": true },
+        { "key": "when", "type": "choice", "label": "When", "variants": [
+          { "key": "once", "label": "Once", "field": { "type": "datetime", "label": "At", "required": true } },
+          { "key": "once", "label": "Each day of a period", "field": { "type": "group", "fields": [
+            { "key": "from", "type": "date", "label": "From", "required": true },
+            { "key": "to", "type": "date", "label": "To", "required": true },
+            { "key": "at", "type": "list", "label": "At", "item": { "type": "time" }, "default": ["08:00"], "add": "Add a time" }
+          ] } },
+          { "key": "every", "label": "Repeat", "field": { "type": "group", "fields": [
+            { "key": "n", "type": "number", "label": "Every", "min": 1, "default": 1 },
+            { "key": "unit", "type": "select", "label": "Unit", "default": "day",
+              "options": [["minute", "minutes"], ["hour", "hours"], ["day", "days"], ["week", "weeks"], ["month", "months"], ["year", "years"]] },
+            { "key": "at", "type": "list", "label": "At", "item": { "type": "time" }, "add": "Add a time", "show": { "unit": ["day", "week", "month", "year"] } },
+            { "key": "at", "type": "list", "label": "Minutes past the hour", "item": { "type": "text", "placeholder": ":15" }, "add": "Add", "show": { "unit": "hour" } },
+            { "key": "days", "type": "days", "label": "Only on", "show": { "unit": ["minute", "hour", "day", "week"] } },
+            { "key": "monthDays", "type": "monthDays", "label": "Days of the month", "show": { "unit": "month" } },
+            { "key": "from", "type": "text", "label": "Starting", "placeholder": "like 2026-03-01 or 2026-03-01T07:00", "hint": "What it counts from; years need it" },
+            { "key": "until", "type": "text", "label": "Until", "placeholder": "the last day; optional" },
+            { "key": "count", "type": "number", "label": "Times", "min": 1, "hint": "How many runs from Starting; optional" }
+          ] } },
+          { "key": "week", "label": "Weekly plan", "field": { "type": "group", "fields": [
+            { "key": "mon", "type": "list", "label": "Monday", "item": { "type": "time" }, "add": "Add a time" },
+            { "key": "tue", "type": "list", "label": "Tuesday", "item": { "type": "time" }, "add": "Add a time" },
+            { "key": "wed", "type": "list", "label": "Wednesday", "item": { "type": "time" }, "add": "Add a time" },
+            { "key": "thu", "type": "list", "label": "Thursday", "item": { "type": "time" }, "add": "Add a time" },
+            { "key": "fri", "type": "list", "label": "Friday", "item": { "type": "time" }, "add": "Add a time" },
+            { "key": "sat", "type": "list", "label": "Saturday", "item": { "type": "time" }, "add": "Add a time" },
+            { "key": "sun", "type": "list", "label": "Sunday", "item": { "type": "time" }, "add": "Add a time" }
+          ] } },
+          { "key": "data", "label": "When data changes", "field": { "type": "select", "from": "feeds", "label": "Feed", "required": true }, "fields": [
+            { "type": "choice", "label": "Fires", "variants": [
+              { "label": "Right away" },
+              { "key": "for", "label": "Once it held a while", "field": { "type": "duration", "label": "For", "default": "5m" } },
+              { "key": "for", "label": "Once it held for readings", "field": { "type": "group", "fields": [{ "key": "readings", "type": "number", "label": "Readings in a row", "min": 1, "default": 3 }] } }
+            ] },
+            { "key": "again", "type": "duration", "label": "Again every", "placeholder": "while it holds; optional" }
+          ] },
+          { "key": "query", "label": "Log query alert", "field": { "type": "text", "label": "LogQL metric query", "lines": 3, "mono": true, "required": true,
+            "placeholder": "sum by (unit) (rate({module=\"logs\"} | level=\"error\" [5m]))", "hint": "Each series it returns is an alert of its own" }, "fields": [
+            { "key": "op", "type": "select", "label": "Fires when the value", "default": ">",
+              "options": [[">", "is above"], [">=", "is at least"], ["<", "is below"], ["<=", "is at most"], ["==", "is"], ["!=", "is not"], ["", "only when there's no data"]] },
+            { "key": "value", "type": "number", "label": "Value", "default": 0, "show": "op" },
+            { "key": "for", "type": "duration", "label": "For", "default": "5m" },
+            { "key": "every", "type": "duration", "label": "Checked every", "placeholder": "1m" },
+            { "key": "again", "type": "duration", "label": "Again every", "placeholder": "while it fires; optional" },
+            { "key": "noData", "type": "duration", "label": "Fires with no data for", "placeholder": "optional" },
+            { "key": "resolved", "type": "bool", "label": "Runs the actions when it's resolved too" }
+          ] }
+        ] },
+        { "key": "if", "type": "ref", "ref": "cond", "label": "If" },
+        { "key": "do", "type": "list", "label": "Do", "item": { "type": "ref", "ref": "step" }, "add": "Add an action", "required": true },
+        { "key": "cooldown", "type": "duration", "label": "Runs at most once every", "placeholder": "like 1h; optional" },
+        { "key": "catch_up", "type": "duration", "label": "Makes up a run it missed within", "placeholder": "like 1h; optional", "hint": "For time rules: a run missed while the scheduler wasn't running" }
+      ]
+    },
+    "route": {
+      "table": "routes", "title": "Route", "prefix": "route",
+      "fields": [
+        { "key": "match", "type": "matchers", "label": "Takes the notices that match", "hint": "Their labels, rule (the rule's id) and severity (critical, warning or info); none: everything", "add": "Add a matcher" },
+        { "type": "choice", "label": "Sends them to", "variants": [
+          { "key": "send", "label": "A notify source", "field": { "type": "select", "from": "feeds", "module": "notify", "server": true, "label": "Source", "required": true } },
+          { "key": "chain", "label": "An escalation chain", "field": { "type": "select", "from": "chains", "label": "Chain", "required": true } }
+        ] },
+        { "key": "channels", "type": "text", "label": "Channels", "placeholder": "like phone,mail; empty for the source's own", "show": "send" },
+        { "key": "continue", "type": "bool", "label": "Goes on to the next routes that match too" },
+        { "key": "group_by", "type": "list", "label": "Groups by", "item": { "type": "text", "placeholder": "a label, like unit" }, "add": "Add a label" },
+        { "key": "group_wait", "type": "duration", "label": "Waits before a group goes out", "placeholder": "30s" },
+        { "key": "group_interval", "type": "duration", "label": "Between a group's batches", "placeholder": "5m" },
+        { "key": "repeat", "type": "duration", "label": "Sends a firing alert again every", "placeholder": "like 4h; optional" },
+        { "key": "order", "type": "number", "label": "Order", "hint": "Routes are tried from the lowest; empty goes last" }
+      ]
+    },
+    "silence": {
+      "table": "silences", "title": "Silence", "prefix": "s",
+      "fields": [
+        { "key": "match", "type": "matchers", "label": "Keeps in the notices that match", "required": true, "add": "Add a matcher" },
+        { "key": "until", "type": "datetime", "label": "Until", "required": true, "default": "now+1h", "presets": ["1h", "4h", "1d", "1w"] },
+        { "key": "comment", "type": "text", "label": "Why", "placeholder": "like upgrading nginx" },
+        { "key": "by", "type": "text", "label": "By", "default": "{user}" }
+      ]
+    },
+    "quiet": {
+      "table": "quiet", "title": "Quiet hours", "prefix": "q",
+      "fields": [
+        { "key": "from", "type": "time", "label": "From", "required": true, "default": "22:00" },
+        { "key": "to", "type": "time", "label": "To", "required": true, "default": "07:00" },
+        { "key": "days", "type": "days", "label": "Starting on", "hint": "None: every day" },
+        { "key": "except", "type": "matchers", "label": "Except the notices that match", "hint": "Like severity = critical", "add": "Add a matcher" }
+      ]
+    }
+  },
+  "widgets": [
+    {
+      "name": "rules", "label": "Scheduler",
+      "description": "Rules with their state, the history of runs, notices, and alerting: routes, silences and quiet hours",
+      "layout": [
+        { "element": "text", "text": "{problem}", "tone": "bad", "when": "problem" },
+        { "element": "tabs", "items": [
+          { "element": "col", "label": "Rules", "items": [
+            { "element": "row", "items": [{ "element": "button", "label": "New rule", "form": "rule", "icon": "plus", "small": true }] },
+            { "element": "table", "rows": "rules", "empty": "No rules yet", "columns": [
+              { "key": "state", "label": "", "type": "badge", "tones": { "firing": "bad", "broken": "bad", "pending": "warn", "running": "accent", "met": "good", "watching": "good", "waiting": "neutral", "done": "neutral", "paused": "off", "disabled": "off" } },
+              { "key": "title", "label": "Rule" },
+              { "key": "next", "label": "Next", "type": "time" },
+              { "key": "note", "label": "Last" },
+              { "label": "", "buttons": [
+                { "label": "Run now", "action": "run", "args": { "rule": "{id}" }, "small": true, "icon": "play", "when": { "state": ["waiting", "done", "watching", "met", "firing", "pending", "paused"] } }
+              ] },
+              { "label": "", "menu": true, "buttons": [
+                { "label": "Pause", "action": "pause", "args": { "rule": "{id}" }, "icon": "pause", "when": { "paused": false, "state": ["waiting", "done", "watching", "met", "firing", "pending", "running"] } },
+                { "label": "Resume", "action": "resume", "args": { "rule": "{id}" }, "icon": "play", "when": { "paused": true } },
+                { "label": "Skip the next run", "action": "skip", "args": { "rule": "{id}" }, "when": { "state": ["waiting", "watching", "met", "firing", "pending"] } },
+                { "label": "Edit", "form": "rule", "key": "{id}", "icon": "pencil", "when": { "from": "records" } },
+                { "label": "Duplicate", "form": "rule", "copy": "{id}", "values": { "enabled": false, "name": "{title} (copy)" }, "icon": "copy", "when": { "from": "records" } },
+                { "label": "Delete", "remove": "rules", "key": "{id}", "confirm": "Delete {title}?", "icon": "trash", "tone": "bad", "when": { "from": "records" } }
+              ] }
+            ] }
+          ] },
+          { "element": "table", "label": "History", "rows": "history", "empty": "Nothing has run yet", "columns": [
+            { "key": "t", "label": "When", "type": "time" },
+            { "key": "name", "label": "Rule" },
+            { "key": "why", "label": "Why" },
+            { "key": "ok", "label": "OK", "type": "check" },
+            { "key": "result", "label": "Result" }
+          ] },
+          { "element": "list", "label": "Notices", "rows": "notices", "empty": "No notices",
+            "item": { "label": "{text}", "sub": "{name}", "value": "{t|time}", "tone": "{tone}", "tones": { "info": "accent", "good": "good", "warn": "warn", "bad": "bad", "*": "accent" } } },
+          { "element": "col", "label": "Alerting", "items": [
+            { "element": "text", "text": "{held} notifications wait for quiet hours to end", "muted": true, "when": "held" },
+            { "element": "row", "items": [
+              { "element": "label", "text": "Routes" },
+              { "element": "button", "label": "New route", "form": "route", "icon": "plus", "small": true }
+            ] },
+            { "element": "table", "rows": "records:routes", "empty": "No routes: notices sent through the routes fail", "columns": [
+              { "key": "order", "label": "Order" },
+              { "key": "match", "label": "Matches" },
+              { "key": "send", "label": "Sends to" },
+              { "key": "chain", "label": "Pages" },
+              { "key": "continue", "label": "Goes on", "type": "check" },
+              { "label": "", "menu": true, "buttons": [
+                { "label": "Edit", "form": "route", "key": "{id}", "icon": "pencil" },
+                { "label": "Delete", "remove": "routes", "key": "{id}", "confirm": "Delete this route?", "icon": "trash", "tone": "bad" }
+              ] }
+            ] },
+            { "element": "row", "items": [
+              { "element": "label", "text": "Silences" },
+              { "element": "button", "label": "New silence", "form": "silence", "icon": "plus", "small": true }
+            ] },
+            { "element": "table", "rows": "records:silences", "empty": "No silences", "columns": [
+              { "key": "match", "label": "Matches" },
+              { "key": "until", "label": "Until", "type": "time" },
+              { "key": "comment", "label": "Why" },
+              { "key": "by", "label": "By" },
+              { "label": "", "menu": true, "buttons": [
+                { "label": "Edit", "form": "silence", "key": "{id}", "icon": "pencil" },
+                { "label": "End it", "remove": "silences", "key": "{id}", "confirm": "End this silence?", "icon": "trash", "tone": "bad" }
+              ] }
+            ] },
+            { "element": "row", "items": [
+              { "element": "label", "text": "Quiet hours" },
+              { "element": "button", "label": "New quiet hours", "form": "quiet", "icon": "plus", "small": true }
+            ] },
+            { "element": "table", "rows": "records:quiet", "empty": "No quiet hours", "columns": [
+              { "key": "from", "label": "From" },
+              { "key": "to", "label": "To" },
+              { "key": "days", "label": "Starting on", "format": "join" },
+              { "key": "except", "label": "Except" },
+              { "label": "", "menu": true, "buttons": [
+                { "label": "Edit", "form": "quiet", "key": "{id}", "icon": "pencil" },
+                { "label": "Delete", "remove": "quiet", "key": "{id}", "confirm": "Delete these quiet hours?", "icon": "trash", "tone": "bad" }
+              ] }
+            ] }
+          ] }
+        ] }
+      ]
+    },
+    {
+      "name": "alerts", "label": "Alerts", "size": [4, 4], "min": [3, 2],
+      "description": "The alerts of rules on log queries: firing first, then pending and resolved",
+      "options": [
+        { "key": "group", "label": "Group by", "type": "text", "hint": "A label, like unit, or rule" },
+        { "key": "show", "label": "Show", "options": [["alerts", "Every alert"], ["firing", "Only firing ones"]], "default": "alerts" }
+      ],
+      "layout": [
+        { "element": "alertList", "rows": "{opt.show}", "group": "{opt.group}", "empty": "No alerts", "buttons": [
+          { "label": "Silence", "form": "silence", "values": { "match": "{match}", "comment": "{name}" }, "small": true, "when": { "state": ["firing", "pending"] } },
+          { "label": "Incident", "action": "incident", "args": { "rule": "{rule}", "alert": "{id}" }, "small": true, "when": { "state": "firing" } }
+        ] }
+      ]
+    }
   ]
 }

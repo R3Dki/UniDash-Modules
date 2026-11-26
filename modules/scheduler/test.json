@@ -1,0 +1,7 @@
+{
+  "cases": [
+    { "name": "no rules yet: an empty state, with its alerts", "expect": { "fields": ["rules", "history", "notices", "alerts", "firing"] } },
+    { "name": "runs only a rule it has", "action": "run", "args": { "rule": "nope" }, "expect": { "error": "no rule" } },
+    { "name": "an incident needs its rule's alert", "action": "incident", "args": { "rule": "nope", "alert": "abc" }, "expect": { "error": "no rule" } }
+  ]
+}
