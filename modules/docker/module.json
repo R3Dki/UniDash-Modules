@@ -1,16 +1,32 @@
 {
+  "api": 1,
   "name": "Docker",
-  "version": "1.0.0",
-  "description": "Follows the logs of every running Docker or Podman container into the log store, labeled by container, image and compose project, picking up containers as they start and carrying on where it stopped after a restart.",
+  "version": "2.0.0",
+  "description": "Follows the logs of every Docker or Podman container into the log store, labeled by container, image and compose project, picking up containers as they start and carrying on where it stopped after a restart. Its widget shows the newest lines and how many of each level came over time, filtered by container, project, level and text.",
   "capabilities": ["read"],
   "keep": 500,
-  "size": [6, 4],
+  "size": [6, 5],
+  "min": [3, 3],
   "settings": [
-    { "key": "socket", "label": "API socket",
-      "hint": "A path or unix://path. Empty finds it: /var/run/docker.sock, then rootless Docker's, Docker Desktop's (~/.docker/run, ~/.docker/desktop) and Podman's. UniDash needs permission to use it." },
-    { "key": "since", "label": "Past logs to take the first time",
-      "hint": "Like 30m or 24h. Empty: containers it hasn't seen before start from now; ones it has seen carry on where they stopped." }
+    { "key": "socket", "label": "API socket", "hint": "A path or unix://path. Empty finds it: /var/run/docker.sock, then rootless Docker's, Docker Desktop's (~/.docker/run, ~/.docker/desktop) and Podman's. UniDash needs permission to use it." },
+    { "key": "since", "label": "Past logs to take the first time", "hint": "Like 30m or 24h. Empty: containers it hasn't seen before start from now; ones it has seen carry on where they stopped." }
   ],
-  "logs": { "labels": { "container": "", "image": "", "compose_project": "", "compose_service": "", "stream": "" } },
-  "report": [{ "element": "logs", "source": "container" }]
+  "logs": {
+    "labels": { "container": "", "image": "", "compose_project": "", "compose_service": "", "stream": "" }
+  },
+  "options": [
+    { "key": "show", "label": "Show", "options": [["both", "Counts and lines"], ["lines", "Lines"], ["counts", "Counts by level"]], "default": "both", "hint": "Counts are how many lines of each level came, as bars over the dashboard's time range" },
+    { "key": "lines", "label": "Lines", "options": [[100, "The last 100"], [500, "The last 500"], [1000, "The last 1,000"], [5000, "The last 5,000"]], "default": 500, "hint": "How many of the newest lines it keeps to scroll through" },
+    { "key": "level", "label": "Lowest level", "options": [["debug", "Everything"], ["info", "Info and up"], ["warn", "Warnings and errors"], ["error", "Errors"]], "default": "debug", "hint": "Each viewer can change it in the widget" }
+  ],
+  "choices": [
+    { "key": "container", "label": "Container", "from": "*", "value": "labels.container", "options": [["", "All containers"]], "default": "" },
+    { "key": "level", "label": "Level", "options": [["debug", "Everything"], ["info", "Info and up"], ["warn", "Warnings and errors"], ["error", "Errors"]], "default": "debug" },
+    { "key": "search", "label": "Search", "type": "text" },
+    { "key": "project", "label": "Compose project", "from": "*", "value": "labels.compose_project", "options": [["", "All projects"]], "default": "", "show": "menu" },
+    { "key": "machine", "label": "Machine", "from": "*", "value": "labels.agent", "options": [["", "All machines"]], "default": "", "show": "menu" }
+  ],
+  "layout": [
+    { "element": "logs", "source": ["agent", "container"], "where": { "agent": "{opt.machine}", "compose_project": "{opt.project}", "container": "{opt.container}" }, "level": "{opt.level}", "search": "{opt.search}", "limit": "{opt.lines}", "style": "{opt.show}" }
+  ]
 }

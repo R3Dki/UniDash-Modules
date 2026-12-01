@@ -1,29 +1,169 @@
 {
+  "api": 1,
   "name": "Load test",
-  "version": "1.0.0",
-  "description": "Load tests from this machine: virtual users in stages (ramp up, hold, ramp down) making HTTP requests with checks, think time and values carried from one answer to the next, and thresholds that make a run pass or fail. Start and stop runs from the widget or a rule; they stream requests a second, errors, latency and users while they run. Most users and Longest run keep a small machine from flattening itself.",
+  "version": "2.0.0",
+  "description": "Load tests from this machine: virtual users in stages (ramp up, hold, ramp down) making HTTP requests with checks, think time and values carried from one answer to the next, and thresholds that make a run pass or fail. Write scenarios on its widget, start and stop them there or from a rule, and watch requests a second, latency, errors and users live. Most users and Longest run keep a small machine from flattening itself.",
   "capabilities": ["network"],
-  "keep": 900,
-  "size": [6, 5],
+  "keep": 1,
+  "size": [8, 9],
   "min": [4, 3],
   "settings": [
-    { "key": "scenario", "label": "Scenario", "lines": true,
-      "hint": "What Start runs, as JSON: {\"vus\": 10, \"duration\": 60, \"requests\": [{\"url\": \"https://example.com/\"}], \"thresholds\": {\"p95\": 0.5, \"errors\": 0.01}}, or stages instead of vus and duration (docs/checks.md). A start pressed with a scenario argument runs that instead" },
-    { "key": "secrets", "label": "Secrets", "lines": true, "secret": true,
-      "hint": "One per line as name=value, used as ${name} in the scenario, for tokens and passwords. Empty means none" },
+    { "key": "secrets", "label": "Secrets", "lines": true, "secret": true, "independent": true,
+      "hint": "One per line as name=value, used as ${name} in the scenarios, for tokens and passwords. Empty means none" },
     { "key": "max_users", "label": "Most users", "hint": "Default 50: the most virtual users a run may have on this machine. Raise it on machines that can take it" },
-    { "key": "max_duration", "label": "Longest run", "hint": "Default 600 seconds (10 minutes): the longest a run may last" }
+    { "key": "max_duration", "label": "Longest run", "hint": "Default 600 seconds (10 minutes): the longest a run may last" },
+    { "key": "scenario", "label": "Scenario", "lines": true, "moved": "scenarios",
+      "hint": "The old scenario: it moves into the scenarios on the widget by itself" }
   ],
   "actions": [
     { "name": "start", "label": "Start", "confirm": true },
-    { "name": "stop", "label": "Stop" }
+    { "name": "stop", "label": "Stop" },
+    { "name": "edit-scenarios", "label": "Edit scenarios", "hidden": true }
   ],
-  "report": [
-    {"element": "row", "items": [{"element": "badge", "value": "state", "map": {"idle": "Idle", "running": "Running", "passed": "Passed", "failed": "Failed", "stopped": "Stopped", "*": "—"}, "tones": {"running": "accent", "passed": "good", "failed": "bad", "stopped": "warn", "*": "neutral"}}, {"element": "text", "text": "{scenario}", "muted": true, "when": "scenario"}]},
-    {"element": "grid", "n": 4, "items": [{"element": "stat", "label": "Users", "value": "users"}, {"element": "stat", "label": "Requests/s", "value": "rps"}, {"element": "stat", "label": "p95", "value": "p95", "unit": "s"}, {"element": "stat", "label": "Errors", "value": "errors", "bad": 1}]},
-    {"element": "chart", "series": [{"key": "rps", "label": "Requests/s"}, {"key": "users", "label": "Users"}], "min": 0},
-    {"element": "chart", "series": [{"key": "p95", "label": "p95"}, {"key": "p99", "label": "p99"}], "unit": "s", "min": 0},
-    {"element": "table", "rows": "thresholds", "when": "thresholds", "columns": [{"key": "name", "label": "Threshold"}, {"key": "limit", "label": "Limit"}, {"key": "value", "label": "Value"}, {"key": "ok", "label": "Result", "type": "check"}]}
+  "records": {
+    "scenarios": { "key": "id", "write": "edit-scenarios", "columns": {
+      "id": "text", "name": "text", "note": "text", "vus": "int", "duration": "real", "stages": "json", "requests": "json",
+      "think": "real", "timeout": "real", "insecure": "bool", "thresholds": "json" } },
+    "results": { "key": "id", "columns": {
+      "id": "text", "run": "int", "scenario": "text", "scenario_id": "text", "state": "text", "passed": "bool", "duration": "real",
+      "users": "int", "requests": "int", "errors": "int", "errors_pct": "real", "rps": "real", "p50": "real", "p95": "real", "p99": "real",
+      "max": "real", "checks_pct": "real", "thresholds": "json", "last_error": "text" } }
+  },
+  "forms": {
+    "scenario": {
+      "table": "scenarios", "title": "Scenario", "prefix": "s",
+      "new": { "vus": 10, "duration": 60, "requests": [{ "method": "GET" }], "thresholds": { "p95": 0.5, "errors": 0.01 } },
+      "fields": [
+        { "key": "name", "type": "text", "label": "Name", "required": true, "placeholder": "like shop" },
+        { "key": "note", "type": "text", "label": "Note", "placeholder": "what it tests; optional" },
+        { "type": "choice", "label": "Users", "variants": [
+          { "key": "vus", "label": "The same number all along", "field": { "type": "number", "label": "Users", "min": 1, "default": 10, "required": true },
+            "fields": [{ "key": "duration", "type": "number", "label": "For seconds", "min": 1, "default": 60, "required": true }] },
+          { "key": "stages", "label": "In stages", "field": { "type": "list", "label": "Stages", "add": "Add a stage", "max": 20, "required": true,
+            "hint": "Each moves the users evenly from where the last one left them to its number, over its seconds. The same number twice holds it; 0 ramps down",
+            "default": [{ "duration": 30, "target": 10 }, { "duration": 60, "target": 10 }, { "duration": 10, "target": 0 }],
+            "item": { "type": "group", "fields": [
+              { "key": "duration", "type": "number", "label": "Seconds", "min": 1, "required": true },
+              { "key": "target", "type": "number", "label": "Users at its end", "min": 0, "required": true }
+            ] } } }
+        ] },
+        { "key": "requests", "type": "list", "label": "Requests", "add": "Add a request", "max": 50, "required": true,
+          "hint": "Each user makes them in order, again and again, with its own cookies", "item": { "type": "group", "fields": [
+            { "key": "name", "type": "text", "label": "Name", "placeholder": "like home or sign in; optional" },
+            { "key": "url", "type": "text", "label": "URL", "required": true, "placeholder": "https://shop.example.com/",
+              "hint": "${name} puts in a value an earlier request took, or a secret" },
+            { "key": "method", "type": "select", "label": "Method", "options": ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"], "default": "GET" },
+            { "key": "headers", "type": "map", "label": "Headers", "keyLabel": "header", "valueLabel": "value", "add": "Add a header" },
+            { "key": "body", "type": "text", "label": "Body", "lines": 3, "mono": true, "placeholder": "what it sends; optional",
+              "show": { "method": ["POST", "PUT", "PATCH", "DELETE"] } },
+            { "key": "status", "type": "text", "label": "Status codes that pass", "placeholder": "200-399", "hint": "Like 200, 200-299,301 or 2xx; others count as errors" },
+            { "key": "match", "type": "text", "label": "Check: the answer contains", "placeholder": "some text; optional" },
+            { "key": "regex", "type": "text", "label": "Check: the answer matches", "mono": true, "placeholder": "a regular expression; optional" },
+            { "key": "extract", "type": "map", "label": "Takes from the answer", "keyLabel": "name", "valueLabel": "where, like json:data.token",
+              "add": "Add a value", "hint": "json:path, regex:expression or header:Name, for later requests as ${name}" },
+            { "key": "think", "type": "number", "label": "Seconds it waits after this one", "min": 0, "max": 60, "placeholder": "the scenario's" }
+          ] } },
+        { "key": "think", "type": "number", "label": "Seconds each user waits after a request", "min": 0, "max": 60, "placeholder": "1",
+          "hint": "0 sends requests back to back, as fast as the server answers" },
+        { "key": "timeout", "type": "number", "label": "Seconds a request may take", "min": 0, "max": 120, "placeholder": "10" },
+        { "key": "insecure", "type": "bool", "label": "Don't check certificates" },
+        { "key": "thresholds", "type": "group", "label": "It passes when", "fields": [
+          { "key": "p95", "type": "number", "label": "95% of requests take at most", "unit": "s", "min": 0 },
+          { "key": "p99", "type": "number", "label": "99% of requests take at most", "unit": "s", "min": 0 },
+          { "key": "p90", "type": "number", "label": "90% of requests take at most", "unit": "s", "min": 0 },
+          { "key": "p50", "type": "number", "label": "Half the requests take at most", "unit": "s", "min": 0 },
+          { "key": "avg", "type": "number", "label": "Requests take on average at most", "unit": "s", "min": 0 },
+          { "key": "max", "type": "number", "label": "The slowest request takes at most", "unit": "s", "min": 0 },
+          { "key": "errors", "type": "number", "label": "The share of failed requests is at most", "min": 0, "max": 1, "step": 0.001, "hint": "0.01 is 1%, 0 is none" },
+          { "key": "checks", "type": "number", "label": "The share of checks passed is at least", "min": 0, "max": 1, "step": 0.001,
+            "hint": "Checks are the requests' contains, matches and takes; 0.99 is 99%" },
+          { "key": "rps", "type": "number", "label": "Requests a second, over the run, are at least", "min": 0 }
+        ] }
+      ]
+    }
+  },
+  "options": [
+    { "key": "show", "label": "Show", "multiple": true,
+      "options": [["run", "The run going, or the last one"], ["thresholds", "Its thresholds"], ["scenarios", "Scenarios"], ["runs", "Past runs"], ["history", "Charts over the time range"]],
+      "default": ["run", "thresholds", "scenarios", "runs"] },
+    { "key": "edit", "label": "Buttons to add, edit and delete scenarios", "type": "bool", "default": true, "hint": "For viewers who may edit them" }
+  ],
+  "choices": [
+    { "key": "latency", "label": "Latency", "show": "menu", "multiple": true, "options": [["p50", "Median"], ["p95", "p95"], ["p99", "p99"]], "default": ["p50", "p95", "p99"] }
+  ],
+  "layout": [
+    { "element": "text", "text": "{problem}", "tone": "bad", "when": "problem" },
+    { "element": "row", "items": [
+      { "element": "badge", "value": "state",
+        "map": { "idle": "Idle", "running": "Running", "passed": "Passed", "failed": "Failed", "stopped": "Stopped", "*": "—" },
+        "tones": { "running": "accent", "passed": "good", "failed": "bad", "stopped": "warn", "*": "neutral" } },
+      { "element": "text", "text": "{scenario}", "when": "scenario" },
+      { "element": "text", "text": "{last_error}", "tone": "bad", "size": "sm", "when": "last_error" },
+      { "element": "button", "label": "Stop", "action": "stop", "icon": "stop", "small": true, "tone": "bad", "when": { "state": "running" } }
+    ] },
+    { "element": "col", "when": { "state": "running" }, "items": [
+      { "element": "bar", "label": "Progress", "value": "progress", "max": 100, "detail": "{elapsed|0} s of {planned|0} s", "when": "progress" }
+    ] },
+    { "element": "col", "when": { "opt.show": "run" }, "items": [
+      { "element": "grid", "n": 4, "when": "timeline", "items": [
+        { "element": "stat", "label": "Users", "value": "users" },
+        { "element": "stat", "label": "Requests/s", "value": "rps" },
+        { "element": "stat", "label": "p95", "value": "p95", "unit": "s", "digits": 3 },
+        { "element": "stat", "label": "Errors", "value": "errors" }
+      ] },
+      { "element": "chart", "rows": "timeline", "x": "t", "min": 0, "height": 140, "when": "timeline", "label": "Requests a second, errors and users",
+        "series": [{ "key": "rps", "label": "Requests/s" }, { "key": "errors", "label": "Errors", "tone": "bad" }, { "key": "users", "label": "Users", "axis": "right" }] },
+      { "element": "chart", "rows": "timeline", "x": "t", "unit": "s", "min": 0, "height": 140, "when": "timeline", "label": "Latency",
+        "series": { "keys": "opt.latency", "labels": { "p50": "Median", "p95": "p95", "p99": "p99" } } }
+    ] },
+    { "element": "col", "when": { "opt.show": "thresholds" }, "items": [
+      { "element": "table", "rows": "thresholds", "when": "thresholds.0", "columns": [
+        { "key": "name", "label": "Threshold",
+          "map": { "avg": "Average time", "p50": "Median time", "p90": "p90 time", "p95": "p95 time", "p99": "p99 time", "max": "Slowest request",
+            "errors": "Share of errors", "checks": "Share of checks passed", "rps": "Requests a second" } },
+        { "key": "must", "label": "Must be" },
+        { "key": "limit", "label": "Limit" },
+        { "key": "value", "label": "Value", "digits": 3 },
+        { "key": "ok", "label": "Passes", "type": "check" }
+      ] }
+    ] },
+    { "element": "col", "when": { "opt.show": "scenarios" }, "items": [
+      { "element": "row", "items": [
+        { "element": "text", "text": "Scenarios", "size": "sm", "muted": true },
+        { "element": "button", "label": "New scenario", "form": "scenario", "icon": "plus", "small": true, "when": "opt.edit" }
+      ] },
+      { "element": "table", "rows": "records:scenarios", "empty": "No scenarios yet: add one with New scenario", "columns": [
+        { "key": "name", "label": "Scenario" },
+        { "key": "note", "label": "" },
+        { "label": "", "buttons": [{ "label": "Start", "action": "start", "args": { "scenario": "{id}" }, "confirm": "Start {name}?", "icon": "play", "small": true, "tone": "accent" }] },
+        { "label": "", "menu": true, "buttons": [
+          { "label": "Edit", "form": "scenario", "key": "{id}", "icon": "pencil", "when": { "opt.edit": true } },
+          { "label": "Duplicate", "form": "scenario", "copy": "{id}", "values": { "name": "{name} (copy)" }, "icon": "copy", "when": { "opt.edit": true } },
+          { "label": "Delete", "remove": "scenarios", "key": "{id}", "confirm": "Delete {name}?", "icon": "trash", "tone": "bad", "when": { "opt.edit": true } }
+        ] }
+      ] }
+    ] },
+    { "element": "col", "when": { "opt.show": "runs" }, "items": [
+      { "element": "text", "text": "Past runs", "size": "sm", "muted": true },
+      { "element": "table", "rows": "records:results", "empty": "No runs yet", "columns": [
+        { "key": "run", "label": "Started", "type": "time" },
+        { "key": "scenario", "label": "Scenario" },
+        { "key": "state", "label": "", "type": "badge",
+          "map": { "passed": "Passed", "failed": "Failed", "stopped": "Stopped" }, "tones": { "passed": "good", "failed": "bad", "stopped": "warn" } },
+        { "key": "duration", "label": "Took", "unit": "s" },
+        { "key": "users", "label": "Users" },
+        { "key": "requests", "label": "Requests" },
+        { "key": "rps", "label": "Requests/s" },
+        { "key": "p95", "label": "p95", "unit": "s", "digits": 3 },
+        { "key": "errors_pct", "label": "Errors", "unit": "%" }
+      ] }
+    ] },
+    { "element": "col", "when": { "opt.show": "history" }, "items": [
+      { "element": "text", "text": "Over the time range", "size": "sm", "muted": true },
+      { "element": "chart", "min": 0, "label": "Requests a second and users",
+        "series": [{ "key": "rps", "label": "Requests/s" }, { "key": "users", "label": "Users", "axis": "right" }] },
+      { "element": "chart", "type": "bar", "min": 0, "label": "Errors", "series": [{ "key": "errors", "label": "Errors", "tone": "bad" }] }
+    ] }
   ],
   "history": { "key": ["scenario"] },
   "table": {

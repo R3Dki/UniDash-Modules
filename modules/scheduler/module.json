@@ -7,6 +7,10 @@
   "capabilities": ["control"],
   "size": [6, 4],
   "keep": 1,
+  "settings": [
+    { "key": "rules", "label": "Rules", "lines": true, "moved": "rules",
+      "hint": "Rules as the version before kept them, or as a provisioning file gives them: moved into the records as the source starts" }
+  ],
   "actions": [
     { "name": "run", "label": "Run now" },
     { "name": "pause", "label": "Pause" },

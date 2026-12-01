@@ -25,40 +25,45 @@ modules/
   sql/         read-only queries on PostgreSQL, MySQL, MariaDB or SQLite
   syslog/      syslog from routers, NAS boxes, firewalls (RFC 5424 and BSD, UDP and TCP)
   system/      everything about a machine: CPUs and cores, memory, drives, network, GPUs, sensors, what it is
-  weather/     current weather and a 5-day forecast
+  weather/     the weather now, the coming hours and the coming days
   zipkin/      Zipkin spans: v2 JSON and protobuf, v1 JSON
 ```
 
-Every module's `module.json` has a `"report"` layout: what its widget shows in UniDash's PDF and PNG reports, drawn
-without a browser (see *Report layouts* in UniDash's docs/modules.md). Widgets are built from UniDash's ui.js elements.
+Every module is on UniDash's module format 1 (`"api": 1`): its widgets are JSON layouts, which draw it live on
+dashboards and in PDF and PNG reports alike, with card options the dashboard's editor sets and choices each viewer
+picks; lists people edit (rules, checks, queries, channels, scenarios) are records with forms in the widget; and a
+`test.json` that `unidash module test` runs. See *Layouts*, *Records* and *Forms* in UniDash's docs/modules.md.
+Modules with a program of their own (`system`, `netmap`, `weather`, `notify`, `logs`, `prometheus`, `influxdb`,
+`jsonapi`) keep its Go source in `collector/`, standard library only, and ship it built for amd64, arm64 and armv7
+(`build.sh`).
 
 | Module | Runs on | Can | Needs |
 |---|---|---|---|
 | `docker` | server and agents | read | a Docker or Podman socket |
 | `files` | server and agents | read | |
-| `influxdb` | server | network | `python3` |
+| `influxdb` | server | network | |
 | `jaeger` | server | network | |
-| `jsonapi` | server | network | `python3` |
+| `jsonapi` | server | network | |
 | `load` | server and agents | network | |
 | `logs` | server and agents | read | `journalctl` |
 | `loki` | server | network | |
 | `netmap` | server and agents | network | |
-| `notify` | server | network | `curl` |
+| `notify` | server | network | |
 | `otlp` | server | network | |
 | `power` | server and agents | power, network | |
 | `probe` | server and agents | network | |
-| `prometheus` | server | network | `python3` |
+| `prometheus` | server | network | |
 | `pyroscope` | server | network | |
 | `scheduler` | server | control | |
-| `sql` | server | network | `python3`, and `psql`, `mysql` or `sqlite3` |
+| `sql` | server | network | |
 | `syslog` | server | network | |
 | `system` | server and agents | read | |
-| `weather` | server and agents | network | `curl` |
+| `weather` | server and agents | network | |
 | `zipkin` | server | network | |
 
 The log modules (`docker`, `files`, `logs`, `loki`, `otlp`, `syslog`) send their lines to UniDash's log store, to search with LogQL in *Explore logs*; each folder's README.md says how to set it up. The trace modules (`otlp`, `zipkin`, `jaeger`) keep spans there too, to search with TraceQL in *Explore → Traces*. The profile modules (`otlp`, `pyroscope`) keep profiles there, to see as flame graphs in *Explore → Profiles* and from Grafana's Pyroscope data source.
 
-The data-source modules (`prometheus`, `influxdb`, `sql`, `jsonapi`) poll queries into a live widget and into the log store as values to chart with LogQL (`avg_over_time({feed="server/prom", name="cpu"} | unwrap value [5m])`), and answer queries over a time range through their hidden `query` action, in the shape of UniDash's `/api/query`.
+The data-source modules (`prometheus`, `influxdb`, `sql`, `jsonapi`) keep their queries (jsonapi: paths) as records edited with forms in their widgets, with warning and critical thresholds each, and poll them into history tables keyed by query, so each query charts on its own and LogQL reads them (`avg_over_time({feed="server/prom"} | query_name="cpu" | unwrap query_value [5m])`; jsonapi's are `path_name` and `path_value`). They answer queries over a time range through their hidden `query` action, in the shape of UniDash's `/api/query`. Credentials stay secret settings. Version 1 polled values into the log store as log lines; those stay until they age out.
 
 The `probe` and `load` modules test services from the outside, as Grafana's synthetic monitoring and k6 do: `probe` runs checks on a schedule (HTTP with timing phases, several requests in a row, TCP, ping, DNS, certificate expiry) and saves every run, for charts, alerts and SLOs; `load` runs load tests with virtual users and thresholds, started and stopped from its widget. UniDash's [docs/checks.md](http://192.168.1.51:3000/tony/UniDash/src/branch/main/docs/checks.md) describes both.
 
@@ -103,7 +108,7 @@ It signs every module in `modules/` and refuses if `catalog.json` names another 
 
 ## Developing
 
-A module is a `module.json`, an executable `run` that prints one JSON message per line, and optionally a `widget.js` with one or more widgets. UniDash's [docs/modules.md](http://192.168.1.51:3000/tony/UniDash/src/branch/main/docs/modules.md) describes the whole format.
+A module is a `module.json` (its settings, actions, records, forms and widgets' layouts), an executable `run` that prints one JSON message per line, a `README.md` and a `test.json`. UniDash's [docs/modules.md](http://192.168.1.51:3000/tony/UniDash/src/branch/main/docs/modules.md) describes the whole format.
 
 To try changes, point a local server at this folder. Without a local policy file, modules aren't checked:
 
@@ -115,28 +120,22 @@ echo 'a-password' | unidash passwd -data ./data
 unidash serve -data ./data -modules ../UniDash-Modules/modules -policy ./no-policy.json -tls=false
 ```
 
-UniDash's tests also check these modules when this repository is checked out next to UniDash, or when `UNIDASH_MODULES` points at its `modules` folder.
+UniDash's tests also check these modules when this repository is checked out next to UniDash, or when `UNIDASH_MODULES` points at its `modules` folder. Check and test one with `unidash module check modules/<name>` and `unidash module test modules/<name>` (it draws its widgets into `preview.png`, as a report would).
 
 ## Scheduler
 
-Add a server source with the `scheduler` module and put its widget on a dashboard. Admins build rules in the widget's editor; each rule says **when** it runs, optionally **if** it should, and what it **does**:
+Add a server source with the `scheduler` module and put its widget on a dashboard. Rules are built in the widget's forms; each rule says **when** it runs, optionally **if** it should, and what it **does**:
 
 - **When**: once (a date and time, or each day of a period at set times), repeating (every N minutes, hours, days, weeks, months or years, at times of day, on chosen days or days of the month, until a date, for a while or a number of times), a weekly plan (each day with its own times), or whenever a feed sends data (optionally only after the condition held for a while or for N readings, and again every so often while it holds).
 - **If**: value checks (above, below, between, is, changed), "no data for a while", a time window, days of the week and dates, grouped as *all of*, *any of* and *not*, nested as deep as needed.
 - **Do**: press another server source's button (with arguments and retries), wait, show a notice in the widget, send it through a `notify` source, or page one of UniDash's on-call escalation chains (through a route with `"chain"`, see `scheduler/README.md`).
 
-Each rule shows as a plain sentence with its state, next and last run; the History tab says what ran, why, and how it went. The module's second widget, *Alerts*, lists the alerts of rules on log queries (firing, pending and resolved), grouped by a label if you like. Anyone who may use the source's buttons can run a rule now, pause it or skip its next run (the module's `run`, `pause`, `resume` and `skip` actions, with the rule's id). Times follow the server's clock, daylight saving included. `cooldown` limits a rule to once in a while, and `catchUp` makes up a run missed while the scheduler was stopped.
+Each rule shows with its state, next run and how its last run went; the History tab says what ran, why, and how it went. The module's second widget, *Alerts*, lists the alerts of rules on log queries (firing, pending and resolved), grouped by a label if you like. Anyone who may use the source's buttons can run a rule now, pause it or skip its next run (the module's `run`, `pause`, `resume` and `skip` actions, with the rule's id). Times follow the server's clock, daylight saving included. `cooldown` limits a rule to once in a while, and `catchUp` makes up a run missed while the scheduler was stopped.
 
 - It only presses buttons of server sources: the power source passes a shutdown on to the PC's agent itself.
 - Set the source's *Runs as* to a user, and the scheduler can only read and press what that user may; a dedicated user with only *Power: Shut down* is a good choice. Everything it presses shows in *Settings → Audit* and in the target's *Logs* as that user "through source scheduler".
 
-Rules are stored as JSON in the *Rules* setting; the format is described at the top of UniDash's `schedule.go`. The old one-rule-per-line format still works and is converted to JSON the first time the rules are saved from the widget:
-
-```
-every 30m: press server/desk-power wake
-at 23:30 mon-fri: press server/desk-power shutdown
-when desk/system temps.cpu > 95 for 3, wait 1h: press server/desk-power shutdown
-```
+Rules, routes, silences and quiet hours are the module's records, one row each, and the engine reads a change as soon as it's saved, without restarting. Who may edit rules, routing and silences are buttons of their own (*Server settings → Users*). A source made with version 1 kept its rules in its *Rules* setting (JSON, or the old one-rule-per-line format); the server moves them into the records the first time the source starts with version 3. The format is described at the top of UniDash's `schedule.go`.
 
 The rules engine is built into UniDash (`unidash schedule`); this module runs it.
 
@@ -151,10 +150,11 @@ The rules engine is built into UniDash (`unidash schedule`); this module runs it
 
 *Shut down* and *Restart* go through the PC's agent. UniDash's agent installer lets the agent shut down and restart the machine through sudo for this, and nothing else.
 
-## System, logs and weather
+## System, logs, weather and notify
 
 - **system** reads `/proc` and `/sys` directly (every 2 seconds, or *Seconds between updates*). It has two widgets: *Overview* (meters that zoom with their card) and *CPU and memory* (a live chart that fills its card, starting from the last ten minutes of history). For temperatures it keeps the hottest sensor of each kind, by driver: `temps.cpu`, `temps.gpu` and `temps.disk`. Machines without sensors leave them empty.
-- **logs** follows the systemd journal, optionally of one service (*Only this systemd unit*), into UniDash's log store, labeled by unit and program, with the journal's levels. It remembers where it stopped, so restarts neither repeat nor miss entries, and while the server is away the agent keeps the lines on disk. A widget can show one machine or all of them, filtered by service and text. UniDash puts its users in the `systemd-journal` group so they can read the whole journal. It's a complete example of a log module (`"logs"` in `module.json`).
-- **weather** asks Open-Meteo, with no account or key: set a city, or a latitude and longitude, and the units.
+- **logs** follows the systemd journal, optionally of some services (*Only these systemd units*), into UniDash's log store, labeled by unit and program, with the journal's levels. It remembers where it stopped, so restarts neither repeat nor miss entries, and while the server is away the agent keeps the lines on disk. Its widget is the log view the other log modules share: counts by level over the range, the lines, and filters by level, text and unit, for one machine or all of them. UniDash puts its users in the `systemd-journal` group so they can read the whole journal. It's a complete example of a log module (`"logs"` in `module.json`).
+- **weather** asks Open-Meteo every 15 minutes, with no account or key, for a city or a latitude and longitude. Its widgets show the weather now, the coming hours and days, and its history. When Open-Meteo can't be reached it keeps showing the last forecast and says how old it is.
+- **notify** sends through ntfy, Telegram, email, Discord, Slack, Matrix, Pushover, Gotify and webhooks. Its channels are made in its widget, each with a *Test* button; passwords and tokens go in its secret *Secrets* setting, and channels refer to them by name. The scheduler, on-call and reports send through it.
 
-All of them declare a table, so UniDash saves their history and charts their numbers.
+System and weather declare tables, so UniDash saves their history and charts their numbers.

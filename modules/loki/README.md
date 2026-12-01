@@ -14,6 +14,36 @@ driver can send to UniDash's log store. Add it under *Server settings → Server
 - Lines may come out of order. A batch sent again (after a timeout or an error) doesn't double lines: as in Loki, a
   line with the same time, text and fields in a stream is kept once.
 
+## Settings
+
+- **Listen on**: `:3100` by default.
+- **Push key** (secret): what clients must send. Empty: anyone who can reach the port can push.
+- **Labels**: `service_name,job,host,container,app,namespace,level` by default. Other labels become fields.
+
+**Send a test line** (the widget's button, for whoever may press it) pushes a line with the push key to the address it
+listens on, as the service `unidash` (job `unidash-test`), so it shows in the widget a moment later.
+
+## The widget
+
+The newest lines, colored by level, with how many lines of each level came over the dashboard's time range as bars
+above them. Each line shows its time, level, host, and its service (else its job, app or container).
+
+On a dashboard the lines and counts come from the log store, over the dashboard's time range and as the filters
+pick them, so picking *Errors* shows the range's errors even when newer lines have pushed them out of the newest 500.
+New lines join as they come. Reports, snapshots and visitors of a public dashboard show the lines the feed keeps (its
+newest 500) and count those.
+
+**Options** (the card's *Edit* dialog): *Show* (counts and lines, lines only, or counts only), *Lines* (how many of the
+newest it keeps to scroll through: 100, 500, 1,000 or 5,000) and *Lowest level* (where the level choice starts).
+
+**Choices** (each viewer's own, kept in their browser): *Service*, *Level* (everything, info and up, warnings and
+errors, or errors), *Search* (lines holding that text, in any case, marked in the lines) and, behind the corner
+button, *Job*, *Host*, *Container*, *App* and *Namespace*. If you change the *Labels* setting, a label it no longer
+keeps isn't offered. A choice of labels shows once the lines have some.
+
+The toolbar over the lines wraps long lines, stops and starts following new ones, copies them, downloads them as a
+`.log` file and opens them larger.
+
 ## Pointing things at it
 
 Replace `192.168.1.10` with the UniDash server's address and `KEY` with the push key. A shipper in a container on

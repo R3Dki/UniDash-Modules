@@ -1,0 +1,8 @@
+{
+  "cases": [
+    { "name": "takes the test line", "settings": { "listen": "127.0.0.1:15514" }, "action": "test", "for": "8s",
+      "expect": { "values": { "labels.app": "unidash", "level": "info" }, "match": { "line": "test line" } } },
+    { "name": "says when it can't listen", "settings": { "listen": "nowhere" }, "for": "5s",
+      "expect": { "error": "receive syslog" } }
+  ]
+}

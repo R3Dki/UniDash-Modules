@@ -1,0 +1,286 @@
+{
+  "cases": [
+    {
+      "name": "no channels yet",
+      "expect": {
+        "fields": [
+          "channels",
+          "recent",
+          "failures",
+          "counts.sent"
+        ],
+        "values": {
+          "counts.channels": 0
+        }
+      }
+    },
+    {
+      "name": "moves the old Channels and Default channels settings into records, its secrets apart",
+      "settings": {
+        "channels": "# my phone\nphone: ntfy://ntfy.sh/unidash-test-topic\ntg: telegram://123456:ABC-def@555\nmail: smtps://me%40example.com:app-password@smtp.example.com",
+        "default": "phone"
+      },
+      "expect": {
+        "records": {
+          "channels": 3
+        },
+        "deleted": [
+          "channels",
+          "default"
+        ],
+        "values": {
+          "channels.0.name": "mail",
+          "channels.0.kind": "email",
+          "channels.0.default": false,
+          "channels.1.name": "phone",
+          "channels.1.default": true,
+          "channels.1.where": "ntfy · ntfy.sh/${phone_topic}",
+          "channels.2.where": "Telegram · chat 555",
+          "channels.2.state": "new",
+          "kept.0": "mail_password"
+        },
+        "match": {
+          "note": "^Moved 3 channels from the old Channels setting"
+        }
+      }
+    },
+    {
+      "name": "reads its channels from records: secrets by name, and pasted ones kept out of the records",
+      "settings": {
+        "secrets": "tg_token=123456:ABC-def\n# a comment"
+      },
+      "records": {
+        "channels": [
+          {
+            "id": "c1",
+            "name": "tg",
+            "telegram": {
+              "token": "${tg_token}",
+              "chat": "-100123"
+            }
+          },
+          {
+            "id": "c2",
+            "name": "pasted",
+            "telegram": {
+              "token": "123456:ABC-def",
+              "chat": "5"
+            }
+          },
+          {
+            "id": "c3",
+            "name": "missing",
+            "gotify": {
+              "server": "gotify.example.com",
+              "token": "${nope}"
+            }
+          },
+          {
+            "id": "c4",
+            "name": "tg",
+            "discord": {
+              "webhook": "${tg_token}"
+            }
+          }
+        ]
+      },
+      "expect": {
+        "values": {
+          "channels.2.name": "tg",
+          "channels.2.state": "new",
+          "channels.2.where": "Telegram · chat -100123",
+          "channels.3.state": "broken",
+          "channels.1.state": "new",
+          "channels.0.state": "broken",
+          "counts.channels": 4,
+          "channels.1.where": "Telegram · chat 5"
+        },
+        "match": {
+          "channels.0.detail": "no secret named nope",
+          "channels.3.detail": "another channel is named tg"
+        }
+      }
+    },
+    {
+      "name": "a send needs a title or a text",
+      "action": "send",
+      "expect": {
+        "error": "nothing to send: give a title or a text"
+      }
+    },
+    {
+      "name": "a bad severity is refused",
+      "action": "send",
+      "args": {
+        "text": "x",
+        "severity": "bogus"
+      },
+      "expect": {
+        "error": "severity must be info, warning or critical"
+      }
+    },
+    {
+      "name": "a link must be http or https",
+      "action": "send",
+      "args": {
+        "text": "x",
+        "link": "javascript:alert(1)"
+      },
+      "expect": {
+        "error": "the link must start with http:// or https://"
+      }
+    },
+    {
+      "name": "without channels there's nothing to send to",
+      "action": "send",
+      "args": {
+        "text": "x"
+      },
+      "expect": {
+        "error": "no channels yet"
+      }
+    },
+    {
+      "name": "a channel it doesn't have",
+      "records": {
+        "channels": [
+          {
+            "id": "hook",
+            "name": "hook",
+            "webhook": {
+              "url": "http://127.0.0.1:9/hook"
+            }
+          }
+        ]
+      },
+      "action": "send",
+      "args": {
+        "text": "x",
+        "channels": "nosuch"
+      },
+      "expect": {
+        "error": "nosuch: failed: no such channel"
+      }
+    },
+    {
+      "name": "a channel that can't be reached fails the send",
+      "records": {
+        "channels": [
+          {
+            "id": "hook",
+            "name": "hook",
+            "webhook": {
+              "url": "http://127.0.0.1:9/hook"
+            }
+          }
+        ]
+      },
+      "action": "send",
+      "args": {
+        "title": "Disk full",
+        "severity": "critical"
+      },
+      "for": "15s",
+      "expect": {
+        "error": "hook: failed: .*connection refused"
+      }
+    },
+    {
+      "name": "a test of one channel",
+      "records": {
+        "channels": [
+          {
+            "id": "hook",
+            "name": "hook",
+            "webhook": {
+              "url": "http://127.0.0.1:9/hook"
+            }
+          }
+        ]
+      },
+      "action": "test",
+      "args": {
+        "channel": "hook"
+      },
+      "for": "15s",
+      "expect": {
+        "error": "hook: failed: "
+      }
+    },
+    {
+      "name": "own channels are off by default",
+      "action": "send",
+      "args": {
+        "text": "x",
+        "to": "ntfy://ntfy.sh/mine"
+      },
+      "expect": {
+        "error": "its Own channels setting is off"
+      }
+    },
+    {
+      "name": "on-call's links can't carry commas",
+      "records": {
+        "channels": [
+          {
+            "id": "hook",
+            "name": "hook",
+            "webhook": {
+              "url": "http://127.0.0.1:9/hook"
+            }
+          }
+        ]
+      },
+      "action": "send",
+      "args": {
+        "text": "x",
+        "ack": "https://dash.example/api/oncall/ack/a,b"
+      },
+      "expect": {
+        "error": "can't have spaces, commas or quotes"
+      }
+    },
+    {
+      "name": "only report files are attached",
+      "records": {
+        "channels": [
+          {
+            "id": "hook",
+            "name": "hook",
+            "webhook": {
+              "url": "http://127.0.0.1:9/hook"
+            }
+          }
+        ]
+      },
+      "action": "send",
+      "args": {
+        "text": "x",
+        "files": "/api/feeds/server/x"
+      },
+      "expect": {
+        "error": "files are UniDash's report files"
+      }
+    },
+    {
+      "name": "a Discord webhook URL as a generic webhook says it's Discord's",
+      "records": {
+        "channels": [
+          {
+            "id": "channelx",
+            "name": "team",
+            "webhook": {
+              "url": "https://discord.com/api/webhooks/1/abc"
+            }
+          }
+        ]
+      },
+      "expect": {
+        "values": {
+          "channels.0.where": "Discord, from a webhook URL",
+          "channels.0.state": "new"
+        }
+      }
+    }
+  ]
+}

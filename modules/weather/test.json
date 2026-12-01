@@ -1,0 +1,248 @@
+{
+  "settings": {
+    "city": "Berlin"
+  },
+  "cases": [
+    {
+      "name": "moves the old city into a first place, and forecasts it",
+      "settings": {
+        "city": "Berlin, DE"
+      },
+      "for": "30s",
+      "expect": {
+        "records": {
+          "places": 1
+        },
+        "deleted": [
+          "city"
+        ],
+        "values": {
+          "source": "Open-Meteo",
+          "places.0.id": "p0",
+          "places.0.name": "Berlin, Germany",
+          "at.p0.place": "Berlin, Germany",
+          "unit": "°C",
+          "windUnit": "km/h",
+          "rainUnit": "mm",
+          "at.p0.age": 0,
+          "at.p0.hours.0.time": "Now",
+          "at.p0.days.0.day": "Today",
+          "now.0.id": "p0"
+        },
+        "fields": [
+          "at.p0.temp",
+          "at.p0.feels",
+          "at.p0.humidity",
+          "at.p0.wind",
+          "at.p0.windFrom",
+          "at.p0.pressure",
+          "at.p0.code",
+          "at.p0.sky",
+          "at.p0.symbol",
+          "at.p0.isDay",
+          "at.p0.hours.23.temp",
+          "at.p0.days.6.high",
+          "at.p0.days.0.sunrise",
+          "now.0.temp"
+        ],
+        "match": {
+          "at.p0.temp": "^-?[0-9]+(\\.[0-9]+)?$",
+          "at.p0.humidity": "^[0-9]+$",
+          "at.p0.days.0.sunrise": "^[0-2][0-9]:[0-5][0-9]$"
+        }
+      }
+    },
+    {
+      "name": "forecasts each place, in other units",
+      "settings": {
+        "units": "fahrenheit",
+        "wind": "mph",
+        "hours": "6",
+        "days": "2"
+      },
+      "records": {
+        "places": [
+          {
+            "id": "home",
+            "name": "Home",
+            "place": {
+              "lat": 40.71,
+              "lon": -74.01
+            }
+          },
+          {
+            "id": "p2",
+            "place": {
+              "name": "Oslo, Norway",
+              "lat": 59.91,
+              "lon": 10.75,
+              "tz": "Europe/Oslo"
+            }
+          }
+        ]
+      },
+      "for": "30s",
+      "expect": {
+        "values": {
+          "places.0.name": "Home",
+          "places.1.name": "Oslo, Norway",
+          "at.home.place": "Home",
+          "at.home.timezone": "America/New_York",
+          "at.p2.timezone": "Europe/Oslo",
+          "unit": "°F",
+          "windUnit": "mph",
+          "rainUnit": "in"
+        },
+        "fields": [
+          "at.home.hours.5.temp",
+          "at.home.days.1.high",
+          "at.p2.temp",
+          "now.1.temp"
+        ],
+        "match": {
+          "at.home.hours.5.time": "^[0-2][0-9]:00$"
+        }
+      }
+    },
+    {
+      "name": "reads MET Norway",
+      "settings": {
+        "source": "MET Norway (yr.no)"
+      },
+      "records": {
+        "places": [
+          {
+            "id": "p1",
+            "place": {
+              "name": "Oslo, Norway",
+              "lat": 59.91,
+              "lon": 10.75,
+              "tz": "Europe/Oslo"
+            }
+          }
+        ]
+      },
+      "for": "30s",
+      "expect": {
+        "values": {
+          "source": "MET Norway (yr.no)",
+          "at.p1.place": "Oslo, Norway",
+          "at.p1.timezone": "Europe/Oslo",
+          "at.p1.hours.0.time": "Now",
+          "at.p1.days.0.day": "Today"
+        },
+        "fields": [
+          "at.p1.temp",
+          "at.p1.humidity",
+          "at.p1.wind",
+          "at.p1.windFrom",
+          "at.p1.pressure",
+          "at.p1.sky",
+          "at.p1.hours.23.temp",
+          "at.p1.days.6.high"
+        ]
+      }
+    },
+    {
+      "name": "finds places for the form",
+      "settings": {},
+      "action": "geocode",
+      "args": {
+        "q": "Springfield, Illinois"
+      },
+      "for": "30s",
+      "expect": {
+        "values": {
+          "0.name": "Springfield, Illinois, United States",
+          "0.tz": "America/Chicago"
+        },
+        "fields": [
+          "0.lat",
+          "0.lon"
+        ]
+      }
+    },
+    {
+      "name": "draws a small weather map when asked",
+      "settings": {
+        "lat": "54",
+        "lon": "4",
+        "map": "region",
+        "map_points": "4"
+      },
+      "for": "30s",
+      "expect": {
+        "values": {
+          "map.units.temp": "°C",
+          "map.units.pressure": "hPa",
+          "map.place.name": "54°N, 4°E"
+        },
+        "fields": [
+          "map.lat.1",
+          "map.lon.1",
+          "map.times.12",
+          "map.temp.0.3",
+          "map.wind.0.0",
+          "map.windDir.0.0",
+          "map.wave.0"
+        ]
+      }
+    },
+    {
+      "name": "says there are no places yet",
+      "settings": {},
+      "expect": {
+        "values": {
+          "note": "No places yet: add one with New place"
+        }
+      }
+    },
+    {
+      "name": "says why a place can't be asked for",
+      "settings": {},
+      "records": {
+        "places": [
+          {
+            "id": "p1",
+            "name": "Nowhere",
+            "place": {
+              "lat": 95,
+              "lon": 10
+            }
+          }
+        ]
+      },
+      "expect": {
+        "values": {
+          "places.0.name": "Nowhere",
+          "at.p1.failed": true,
+          "at.p1.error": "latitude goes from -90 to 90, and longitude from -180 to 180"
+        }
+      }
+    },
+    {
+      "name": "says when it can't find the old city",
+      "settings": {
+        "city": "Xqzzyplorf"
+      },
+      "for": "30s",
+      "expect": {
+        "records": {
+          "places": 0
+        },
+        "match": {
+          "note": "can't move into the places: can't find the city \"Xqzzyplorf\""
+        }
+      }
+    },
+    {
+      "name": "needs a key for OpenWeatherMap",
+      "settings": {
+        "source": "OpenWeatherMap"
+      },
+      "expect": {
+        "error": "OpenWeatherMap needs an API key"
+      }
+    }
+  ]
+}

@@ -1,5 +1,9 @@
 #!/bin/sh
-# Listens on its own port and prints what it receives as log lines (unidash receive loki).
+# Listens on its own port and prints what it receives as log lines (unidash receive loki). "run test" pushes a test
+# line to it, with the push key, as Send a test line does.
 # The push key reaches unidash as $SETTING_KEY, so it never shows in the process list.
 set -eu
+case ${1:-} in
+test) exec "$UNIDASH_BIN" receive test loki ${SETTING_LISTEN:+-listen="$SETTING_LISTEN"} ;;
+esac
 exec "$UNIDASH_BIN" receive loki ${SETTING_LISTEN:+-listen="$SETTING_LISTEN"} ${SETTING_LABELS:+-labels="$SETTING_LABELS"}

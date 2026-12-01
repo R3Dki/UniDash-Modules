@@ -1,0 +1,9 @@
+{
+  "cases": [
+    { "name": "writes what it takes in for its widget", "settings": { "listen": "127.0.0.1:0" }, "for": "3s",
+      "expect": { "records": { "intake": 2, "services": 0, "functions": 0, "refused": 0 } } },
+    { "name": "prints what came in for its history tables, the first time 15 seconds after it starts", "settings": { "listen": "127.0.0.1:0" }, "for": "25s",
+      "expect": { "values": { "table": "services", "intake.0.profiles": 0, "intake.0.refused": 0 }, "records": { "flames": 0 } } },
+    { "name": "refuses an address it can't listen on", "settings": { "listen": "nope" }, "expect": { "error": "missing port in address" } }
+  ]
+}

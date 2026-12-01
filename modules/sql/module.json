@@ -1,27 +1,148 @@
 {
+  "api": 1,
   "name": "SQL",
-  "version": "1.0.0",
-  "description": "PostgreSQL, MySQL, MariaDB or SQLite, read-only through their own clients: polls your queries into a live widget and the log store, to chart later, and answers queries for UniDash's query panel.",
+  "version": "2.0.0",
+  "description": "Read-only queries on PostgreSQL, MySQL, MariaDB or SQLite, built into UniDash: polls your queries into stats, tables and charts with their history, shows how the database is doing, and answers queries for UniDash's query panel. Add and edit queries in its widget.",
   "runs": ["server"],
   "capabilities": ["network"],
-  "requires": ["python3"],
-  "interval": 60,
-  "keep": 300,
-  "size": [4, 3],
+  "keep": 1,
+  "size": [5, 3],
   "min": [3, 2],
   "settings": [
     { "key": "driver", "label": "Database", "options": ["postgres", "mysql", "sqlite"],
-      "hint": "postgres needs psql, mysql (also MariaDB) needs mysql or mariadb, sqlite needs sqlite3 3.37 or newer, installed on the server" },
-    { "key": "dsn", "label": "DSN", "required": true, "secret": true,
-      "hint": "postgres://user:password@host:5432/db (or host=… dbname=… user=… password=…), mysql://user:password@host:3306/db (?socket=/path for a socket), or for SQLite the database file's full path. Use a user that can only read" },
-    { "key": "queries", "label": "Queries", "lines": true,
-      "hint": "One per line, name: SQL, like orders: SELECT count(*) FROM orders WHERE $__timeFilter(created_at). The value is the first number in the first row. Only SELECT, WITH, SHOW and EXPLAIN. Lines starting with # are skipped. Empty means nothing is polled; the query panel can still use this source" },
-    { "key": "interval", "label": "Seconds between polls", "hint": "Default 60, at least 5" }
+      "hint": "postgres for PostgreSQL, mysql for MySQL and MariaDB, sqlite for a SQLite file on the UniDash server" },
+    { "key": "dsn", "label": "DSN", "secret": true,
+      "hint": "postgres://user:password@host:5432/db (or host=… dbname=… user=… password=…), mysql://user:password@host:3306/db (?tls=true, ?socket=/path), or a SQLite file's full path. Use a user that may only read. Empty means nothing connects, and the widget says so" },
+    { "key": "interval", "label": "Seconds between polls", "hint": "Default 60, at least 5" },
+    { "key": "queries", "label": "Queries", "lines": true, "moved": "queries",
+      "hint": "The old list of name: SQL lines, moved into the queries the widget edits. Empty means there's nothing to move" }
   ],
-  "actions": [{ "name": "query", "label": "Query", "hidden": true, "returns": "json", "cache": 10 }],
-  "logs": { "labels": { "name": "" }, "anyLabels": true },
-  "report": [
-    { "element": "table", "rows": "*", "unique": "labels", "empty": "No values yet: add queries in this source's settings",
-      "columns": [{ "key": "labels", "label": "Series", "format": "series" }, { "key": "fields.value", "label": "Value", "align": "right" }, { "key": "ts", "label": "At", "format": "time" }] }
+  "actions": [
+    { "name": "query", "label": "Query", "hidden": true, "returns": "json", "cache": 10 },
+    { "name": "edit-queries", "label": "Edit queries", "hidden": true }
+  ],
+  "records": {
+    "queries": { "key": "id", "write": "edit-queries", "columns": {
+      "id": "text", "name": "text", "label": "text", "sql": "json", "unit": "text", "enabled": "bool" } }
+  },
+  "forms": {
+    "query": {
+      "table": "queries", "title": "Query", "prefix": "q",
+      "new": { "enabled": true },
+      "fields": [
+        { "key": "name", "type": "text", "label": "Name", "required": true, "placeholder": "like orders",
+          "hint": "Letters, digits, _ and -. Its history goes by it, so log queries and charts find it" },
+        { "key": "label", "type": "text", "label": "Label", "placeholder": "Optional, like Orders today" },
+        { "key": "sql", "type": "text", "label": "SQL", "lines": 6, "mono": true, "required": true,
+          "placeholder": "SELECT count(*) FROM orders WHERE $__timeFilter(created_at)",
+          "hint": "One SELECT, WITH, SHOW or EXPLAIN, up to 8 KB. The value is the first number in the first row. $__timeFilter(column), $__from and $__to cover the time since the last poll" },
+        { "key": "unit", "type": "text", "label": "Unit", "placeholder": "Optional, like orders or MB" },
+        { "key": "enabled", "type": "bool", "label": "On", "default": true }
+      ]
+    }
+  },
+  "table": { "connected": "bool", "ping": "real", "ms": "real", "failing": "int" },
+  "tables": {
+    "query": { "from": "results", "columns": { "name": "text", "value": "real", "ms": "real", "rows": "int" } }
+  },
+  "history": { "key": ["query/name"] },
+  "widgets": [
+    {
+      "name": "queries", "label": "Queries",
+      "description": "Every query with its latest value, how long it took and why one failed, under the database's state, with buttons to add, edit and delete queries",
+      "options": [
+        { "key": "details", "label": "Show how long each took and its rows", "type": "bool", "default": true }
+      ],
+      "layout": [
+        { "element": "row", "items": [
+          { "element": "badge", "value": "connected", "map": { "true": "Connected", "false": "Not connected" }, "tones": { "true": "good", "false": "bad" } },
+          { "element": "text", "text": "{server}", "muted": true, "size": "sm", "when": "server" },
+          { "element": "text", "text": "{failing} of {count} failing", "tone": "bad", "size": "sm", "when": "failed.0" },
+          { "element": "button", "label": "New query", "form": "query", "icon": "plus", "small": true }
+        ] },
+        { "element": "text", "text": "{error}", "tone": "bad", "size": "sm", "when": "error" },
+        { "element": "text", "text": "{problem}", "tone": "warn", "size": "sm", "when": "problem" },
+        { "element": "table", "rows": "queries", "when": "opt.details", "empty": "No queries yet: add one with New query", "columns": [
+          { "key": "state", "label": "", "type": "badge", "map": { "ok": "OK", "empty": "Empty", "error": "Failed", "off": "Off" },
+            "tones": { "ok": "good", "empty": "neutral", "error": "bad", "off": "off" } },
+          { "key": "title", "label": "Query" },
+          { "key": "shown", "label": "Value" },
+          { "key": "ms", "label": "Took", "unit": "ms" },
+          { "key": "rows", "label": "Rows" },
+          { "label": "", "menu": true, "buttons": [
+            { "label": "Edit", "form": "query", "key": "{id}", "icon": "pencil", "when": "id" },
+            { "label": "Duplicate", "form": "query", "copy": "{id}", "values": { "name": "{name}_copy", "label": "{title} (copy)", "enabled": false }, "icon": "copy", "when": "id" },
+            { "label": "Delete", "remove": "queries", "key": "{id}", "confirm": "Delete {title}?", "icon": "trash", "tone": "bad", "when": "id" }
+          ] }
+        ] },
+        { "element": "table", "rows": "queries", "when": { "opt.details": false }, "empty": "No queries yet: add one with New query", "columns": [
+          { "key": "state", "label": "", "type": "badge", "map": { "ok": "OK", "empty": "Empty", "error": "Failed", "off": "Off" },
+            "tones": { "ok": "good", "empty": "neutral", "error": "bad", "off": "off" } },
+          { "key": "title", "label": "Query" },
+          { "key": "shown", "label": "Value" },
+          { "label": "", "menu": true, "buttons": [
+            { "label": "Edit", "form": "query", "key": "{id}", "icon": "pencil", "when": "id" },
+            { "label": "Duplicate", "form": "query", "copy": "{id}", "values": { "name": "{name}_copy", "label": "{title} (copy)", "enabled": false }, "icon": "copy", "when": "id" },
+            { "label": "Delete", "remove": "queries", "key": "{id}", "confirm": "Delete {title}?", "icon": "trash", "tone": "bad", "when": "id" }
+          ] }
+        ] }
+      ]
+    },
+    {
+      "name": "query", "label": "A query", "size": [3, 2], "min": [2, 2],
+      "description": "One query's value with its recent history, a chart of it over the dashboard's time range, or its rows as a table (set in Edit)",
+      "options": [
+        { "key": "query", "label": "Query", "from": "queries", "value": "name", "text": "{title}" },
+        { "key": "style", "label": "Show", "options": [["stat", "Its value, with a sparkline"], ["chart", "A chart over time"], ["table", "Its rows as a table"]], "default": "stat" }
+      ],
+      "layout": [
+        { "element": "empty", "text": "No queries yet: add one in the Queries widget", "when": { "total": 0 } },
+        { "element": "col", "when": { "opt.style": "stat" }, "items": [
+          { "element": "stat", "label": "{q.{opt.query}.title}", "value": "q.{opt.query}.shown", "when": "q.{opt.query}.shown" },
+          { "element": "sparkline", "value": "query/value", "where": { "name": "{opt.query}" }, "when": "q.{opt.query}.value" }
+        ] },
+        { "element": "chart", "when": { "opt.style": "chart" },
+          "series": [{ "key": "query/value", "where": { "name": "{opt.query}" }, "label": "{q.{opt.query}.title}" }] },
+        { "element": "col", "when": { "opt.style": "table" }, "items": [
+          { "element": "label", "text": "{q.{opt.query}.title}" },
+          { "element": "table", "rows": "q.{opt.query}.table", "empty": "No rows" },
+          { "element": "text", "text": "{q.{opt.query}.rows} rows in all: the widget keeps the first 50", "muted": true, "size": "sm", "when": "q.{opt.query}.more" }
+        ] },
+        { "element": "col", "when": { "opt.style": ["stat", "chart"] }, "items": [
+          { "element": "text", "text": "{q.{opt.query}.title}: no rows", "muted": true, "when": "q.{opt.query}.empty" }
+        ] },
+        { "element": "text", "text": "{q.{opt.query}.title} is off", "muted": true, "when": "q.{opt.query}.off" },
+        { "element": "text", "text": "{q.{opt.query}.error}", "tone": "bad", "size": "sm", "when": "q.{opt.query}.error" }
+      ]
+    },
+    {
+      "name": "health", "label": "Database", "size": [4, 4], "min": [3, 2],
+      "description": "Whether UniDash reaches the database, its version, how long it answers and each query takes, and which queries fail",
+      "options": [
+        { "key": "chart", "label": "Chart", "options": [["queries", "How long each query takes"], ["poll", "The ping and the whole poll"], ["none", "None"]], "default": "queries" }
+      ],
+      "layout": [
+        { "element": "row", "items": [
+          { "element": "indicator", "value": "connected", "map": { "true": "Connected", "false": "Not connected" } },
+          { "element": "text", "text": "{server}", "muted": true, "when": "server" }
+        ] },
+        { "element": "text", "text": "{error}", "tone": "bad", "size": "sm", "when": "error" },
+        { "element": "keyValue", "items": [["Connected since", "{since|time}"], ["Ping", "{ping} ms"], ["Last poll took", "{ms} ms"], ["Queries on", "{count}"], ["Failing", "{failing}"]], "when": "ping" },
+        { "element": "keyValue", "items": [["Down since", "{since|time}"], ["Queries on", "{count}"]], "when": "error" },
+        { "element": "list", "rows": "failed", "when": "failed.0", "item": { "label": "{title}", "sub": "{error}", "tone": "bad" } },
+        { "element": "chart", "when": { "opt.chart": "queries" }, "unit": "ms", "min": 0, "series": [{ "key": "query/ms", "each": "name", "label": "{name}" }] },
+        { "element": "chart", "when": { "opt.chart": "poll" }, "unit": "ms", "min": 0, "series": [{ "key": "ping", "label": "Ping" }, { "key": "ms", "label": "Whole poll" }] }
+      ]
+    },
+    {
+      "name": "chart", "label": "Chart", "size": [6, 3], "min": [3, 2],
+      "description": "Every query's value over the dashboard's time range, a line each",
+      "options": [
+        { "key": "type", "label": "Draw as", "options": [["line", "Lines"], ["area", "Areas"], ["bar", "Bars"]], "default": "line" }
+      ],
+      "layout": [
+        { "element": "chart", "type": "{opt.type}", "series": [{ "key": "query/value", "each": "name", "label": "{name}" }] }
+      ]
+    }
   ]
 }

@@ -1,7 +1,71 @@
 {
   "cases": [
-    { "name": "no rules yet: an empty state, with its alerts", "expect": { "fields": ["rules", "history", "notices", "alerts", "firing"] } },
-    { "name": "runs only a rule it has", "action": "run", "args": { "rule": "nope" }, "expect": { "error": "no rule" } },
-    { "name": "an incident needs its rule's alert", "action": "incident", "args": { "rule": "nope", "alert": "abc" }, "expect": { "error": "no rule" } }
+    {
+      "name": "no rules yet: an empty state, with its alerts",
+      "expect": {
+        "fields": [
+          "rules",
+          "history",
+          "notices",
+          "alerts",
+          "firing"
+        ]
+      }
+    },
+    {
+      "name": "runs only a rule it has",
+      "action": "run",
+      "args": {
+        "rule": "nope"
+      },
+      "expect": {
+        "error": "no rule"
+      }
+    },
+    {
+      "name": "an incident needs its rule's alert",
+      "action": "incident",
+      "args": {
+        "rule": "nope",
+        "alert": "abc"
+      },
+      "expect": {
+        "error": "no rule"
+      }
+    },
+    {
+      "name": "a rule from its records",
+      "records": {
+        "rules": [
+          {
+            "id": "lights",
+            "name": "Lights off",
+            "when": {
+              "every": {
+                "n": 1,
+                "unit": "day",
+                "at": [
+                  "23:30"
+                ]
+              }
+            },
+            "do": [
+              {
+                "wait": "1s"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "values": {
+          "rules.0.id": "lights",
+          "rules.0.state": "waiting"
+        },
+        "records": {
+          "rules": 1
+        }
+      }
+    }
   ]
 }

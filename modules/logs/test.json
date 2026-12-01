@@ -1,0 +1,10 @@
+{
+  "cases": [
+    { "name": "follows the journal", "settings": { "lines": "5" }, "for": "8s",
+      "expect": { "fields": ["MESSAGE", "PRIORITY", "__REALTIME_TIMESTAMP"] } },
+    { "name": "only warnings and worse", "settings": { "priority": "warning", "lines": "20" }, "for": "8s",
+      "expect": { "match": { "PRIORITY": "^[0-4]$" } } },
+    { "name": "a bad number of past entries takes 100", "settings": { "lines": "lots" }, "for": "8s",
+      "expect": { "fields": ["MESSAGE"] } }
+  ]
+}

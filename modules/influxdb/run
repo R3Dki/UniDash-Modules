@@ -1,16 +1,16 @@
 #!/bin/sh
-# Polls the queries every SETTING_INTERVAL seconds (default 60), printing their values as log lines; "run query" answers
-# one query over a time range for UniDash's query panel. The work is in source.py; this loop keeps only a shell in
-# memory between polls.
-case ${1:-} in
-?*) exec python3 source.py "$1" ;;
+# Runs the collector built for this machine (see build.sh). It polls the queries into log lines and a status line
+# for the widgets; "run query" answers a range query for the query panel.
+case $0 in */*) dir=${0%/*} ;; *) dir=. ;; esac
+case $(uname -m) in
+x86_64 | amd64) arch=amd64 ;;
+aarch64 | arm64) arch=arm64 ;;
+armv6l | armv7l | armv8l) arch=arm ;;
+*) arch=none ;;
 esac
-interval=${SETTING_INTERVAL:-60}
-case $interval in
-'' | *[!0-9]*) echo "Seconds between polls: give a whole number, like 60" >&2; exit 1 ;;
-esac
-[ "$interval" -ge 5 ] || interval=5
-while :; do
-	python3 source.py poll || exit
-	sleep "$interval"
-done
+bin=$dir/bin/linux-$arch
+if [ ! -x "$bin" ]; then
+	echo "influxdb: no collector for this machine ($(uname -m)); bin/ has linux-amd64, linux-arm64 and linux-arm" >&2
+	exit 1
+fi
+exec "$bin" "$@"

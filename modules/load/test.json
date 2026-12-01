@@ -1,0 +1,27 @@
+{
+  "cases": [
+    { "name": "moves the old Scenario setting into its scenarios", "for": "6s",
+      "settings": { "scenario": "{\"name\": \"home\", \"vus\": 2, \"duration\": 5, \"requests\": [{\"url\": \"http://127.0.0.1:1/\"}], \"thresholds\": {\"p95\": 0.5}}" },
+      "expect": { "records": { "scenarios": 1 }, "deleted": ["scenario"], "values": { "state": "idle" } } },
+    { "name": "keeps a setting it can't read, and says so", "for": "6s",
+      "settings": { "scenario": "vus 10 for a minute" },
+      "expect": { "records": { "scenarios": 0 }, "match": { "problem": "stays as it was" } } },
+    { "name": "runs a scenario of its records, live, and keeps its result", "for": "12s",
+      "records": { "scenarios": [{ "id": "s1", "name": "quick", "vus": 2, "duration": 2, "think": 0.2,
+        "requests": [{ "name": "home", "url": "http://127.0.0.1:1/" }], "thresholds": { "errors": 0, "p95": 1 } }] },
+      "action": "start", "args": { "scenario": "quick" },
+      "expect": { "output": "^Started quick: up to 2 users for 2s$", "records": { "results": 1 },
+        "values": { "table": "runs", "state": "failed", "scenario_id": "s1", "thresholds.0.name": "errors", "thresholds.0.must": "at most", "thresholds.0.ok": false },
+        "fields": ["timeline.0.rps", "progress"], "match": { "last_error": "home: .*refused" } } },
+    { "name": "asks which scenario when there are several", "for": "6s",
+      "records": { "scenarios": [{ "id": "s1", "name": "one", "vus": 1, "duration": 1, "requests": [{ "url": "http://127.0.0.1:1/" }] },
+        { "id": "s2", "name": "two", "vus": 1, "duration": 1, "requests": [{ "url": "http://127.0.0.1:1/" }] }] },
+      "action": "start",
+      "expect": { "error": "which scenario\\? Say its name: one, two" } },
+    { "name": "refuses a scenario past the machine's limits", "for": "6s", "settings": { "max_users": "5" },
+      "records": { "scenarios": [{ "id": "s1", "name": "big", "vus": 50, "duration": 10, "requests": [{ "url": "http://127.0.0.1:1/" }] }] },
+      "action": "start", "args": { "scenario": "s1" },
+      "expect": { "error": "this machine allows 5" } },
+    { "name": "Stop says when nothing runs", "for": "6s", "action": "stop", "expect": { "error": "no test is running" } }
+  ]
+}

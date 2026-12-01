@@ -1,16 +1,41 @@
 {
+  "api": 1,
   "name": "Loki receiver",
-  "version": "1.0.0",
-  "description": "Takes logs pushed in Loki's format (JSON, or protobuf with snappy) from Promtail, Grafana Alloy, Fluent Bit, Vector or Docker's Loki driver, on its own port, into the log store.",
+  "version": "2.0.0",
+  "description": "Takes logs pushed in Loki's format (JSON, or protobuf with snappy) from Promtail, Grafana Alloy, Fluent Bit, Vector or Docker's Loki driver, on its own port, into the log store. Its widget shows the newest lines and how many of each level came over time, filtered by service, level, text and the other labels.",
   "capabilities": ["network"],
   "runs": ["server"],
   "keep": 500,
-  "size": [6, 4],
+  "size": [6, 5],
+  "min": [3, 3],
   "settings": [
     { "key": "listen", "label": "Listen on", "hint": "Default :3100" },
     { "key": "key", "label": "Push key", "hint": "Clients send it as the basic auth password (any user name) or as a bearer token. Empty: anyone who can reach the port can push", "secret": true },
     { "key": "labels", "label": "Labels", "hint": "Default service_name,job,host,container,app,namespace,level. Other labels become fields" }
   ],
-  "logs": { "labels": { "service_name": "", "job": "", "host": "", "container": "", "app": "", "namespace": "" } },
-  "report": [{ "element": "logs", "source": "service_name" }]
+  "actions": [
+    { "name": "test", "label": "Send a test line" }
+  ],
+  "logs": {
+    "labels": { "service_name": "", "job": "", "host": "", "container": "", "app": "", "namespace": "" }
+  },
+  "options": [
+    { "key": "show", "label": "Show", "options": [["both", "Counts and lines"], ["lines", "Lines"], ["counts", "Counts by level"]], "default": "both", "hint": "Counts are how many lines of each level came, as bars over the dashboard's time range" },
+    { "key": "lines", "label": "Lines", "options": [[100, "The last 100"], [500, "The last 500"], [1000, "The last 1,000"], [5000, "The last 5,000"]], "default": 500, "hint": "How many of the newest lines it keeps to scroll through" },
+    { "key": "level", "label": "Lowest level", "options": [["debug", "Everything"], ["info", "Info and up"], ["warn", "Warnings and errors"], ["error", "Errors"]], "default": "debug", "hint": "Each viewer can change it in the widget" }
+  ],
+  "choices": [
+    { "key": "service", "label": "Service", "from": "*", "value": "labels.service_name", "options": [["", "All services"]], "default": "" },
+    { "key": "level", "label": "Level", "options": [["debug", "Everything"], ["info", "Info and up"], ["warn", "Warnings and errors"], ["error", "Errors"]], "default": "debug" },
+    { "key": "search", "label": "Search", "type": "text" },
+    { "key": "job", "label": "Job", "from": "*", "value": "labels.job", "options": [["", "All jobs"]], "default": "", "show": "menu" },
+    { "key": "host", "label": "Host", "from": "*", "value": "labels.host", "options": [["", "All hosts"]], "default": "", "show": "menu" },
+    { "key": "container", "label": "Container", "from": "*", "value": "labels.container", "options": [["", "All containers"]], "default": "", "show": "menu" },
+    { "key": "app", "label": "App", "from": "*", "value": "labels.app", "options": [["", "All apps"]], "default": "", "show": "menu" },
+    { "key": "namespace", "label": "Namespace", "from": "*", "value": "labels.namespace", "options": [["", "All namespaces"]], "default": "", "show": "menu" }
+  ],
+  "layout": [
+    { "element": "logs", "source": ["host", "service_name|job|app|container"], "where": { "app": "{opt.app}", "container": "{opt.container}", "host": "{opt.host}", "job": "{opt.job}", "namespace": "{opt.namespace}", "service_name": "{opt.service}" }, "level": "{opt.level}", "search": "{opt.search}", "limit": "{opt.lines}", "style": "{opt.show}" },
+    { "element": "row", "items": [{ "element": "button", "action": "test", "label": "Send a test line", "small": true }] }
+  ]
 }

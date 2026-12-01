@@ -1,0 +1,179 @@
+{
+  "cases": [
+    {
+      "name": "no paths yet: not polling anything, with nothing to list",
+      "settings": {
+        "url": "http://127.0.0.1:9/status"
+      },
+      "expect": {
+        "fields": [
+          "results",
+          "queries",
+          "q"
+        ],
+        "values": {
+          "connected": true,
+          "count": 0,
+          "failing": 0
+        }
+      }
+    },
+    {
+      "name": "moves the old paths setting into its records, once, times and all",
+      "settings": {
+        "url": "http://127.0.0.1:9/status",
+        "paths": "temp: sensors[0].temperature\n# old: status.up\nhistory: data.points[*].watts @ data.points[*].ts"
+      },
+      "expect": {
+        "records": {
+          "paths": 3
+        },
+        "deleted": [
+          "paths"
+        ],
+        "values": {
+          "count": 2,
+          "off": 1,
+          "q.history.state": "failed",
+          "q.old.state": "off"
+        }
+      }
+    },
+    {
+      "name": "polls the paths in its records, and says why they failed",
+      "settings": {
+        "url": "http://127.0.0.1:9/status"
+      },
+      "records": {
+        "paths": [
+          {
+            "id": "p1",
+            "name": "temp",
+            "path": "status.temp",
+            "enabled": true,
+            "warn": 30
+          },
+          {
+            "id": "p2",
+            "name": "off",
+            "path": "x",
+            "enabled": false
+          }
+        ]
+      },
+      "expect": {
+        "records": {
+          "paths": 2
+        },
+        "values": {
+          "q.temp.state": "failed",
+          "q.off.state": "off",
+          "connected": false,
+          "results.0.name": "temp"
+        },
+        "match": {
+          "q.temp.error": "refused"
+        }
+      }
+    },
+    {
+      "name": "a bad header line stops it, without showing the value",
+      "settings": {
+        "url": "http://127.0.0.1:9/status",
+        "headers": "Bad Header: secret-value"
+      },
+      "records": {
+        "paths": [
+          {
+            "id": "p1",
+            "name": "temp",
+            "path": "status.temp"
+          }
+        ]
+      },
+      "expect": {
+        "values": {
+          "error": "headers, line 1: write it as Name: value",
+          "connected": false
+        }
+      }
+    },
+    {
+      "name": "without a URL it says so",
+      "settings": {
+        "url": "api.example.com"
+      },
+      "records": {
+        "paths": [
+          {
+            "id": "p1",
+            "name": "temp",
+            "path": "status.temp"
+          }
+        ]
+      },
+      "expect": {
+        "values": {
+          "error": "set the URL, like https://api.example.com/status"
+        }
+      }
+    },
+    {
+      "name": "a bad interval stops it",
+      "settings": {
+        "url": "http://127.0.0.1:9/status",
+        "interval": "soon"
+      },
+      "expect": {
+        "error": "whole number"
+      }
+    },
+    {
+      "name": "the query action needs a path",
+      "settings": {
+        "url": "http://127.0.0.1:9/status"
+      },
+      "action": "query",
+      "args": {},
+      "expect": {
+        "error": "give a path in q, or add paths"
+      }
+    },
+    {
+      "name": "the query action reads the paths",
+      "settings": {
+        "url": "http://127.0.0.1:9/status"
+      },
+      "action": "query",
+      "args": {
+        "q": "x: items["
+      },
+      "expect": {
+        "error": "can't read the path"
+      }
+    },
+    {
+      "name": "the query action says why the API didn't answer",
+      "settings": {
+        "url": "http://127.0.0.1:9/status"
+      },
+      "action": "query",
+      "args": {
+        "q": "status.temp"
+      },
+      "expect": {
+        "error": "refused"
+      }
+    },
+    {
+      "name": "edit-paths only says who may edit them",
+      "settings": {
+        "url": "http://127.0.0.1:9/status"
+      },
+      "action": "edit-paths",
+      "expect": {
+        "output": "Edit them in the widget"
+      }
+    }
+  ]
+}

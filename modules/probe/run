@@ -1,3 +1,4 @@
 #!/bin/sh
-# The checks run inside the unidash binary: see "unidash probe" and UniDash's docs/checks.md.
+# The checks run inside the unidash binary: "unidash probe" runs them, and the run action ("unidash probe run") tells
+# it to run one at once. See UniDash's src/probe.go and docs/checks.md.
 exec "$UNIDASH_BIN" probe "$@"

@@ -1,30 +1,526 @@
 {
+  "api": 1,
   "name": "Notify",
-  "version": "1.2.0",
-  "description": "Notification channels: ntfy, Telegram, Discord, Slack, Gotify, Matrix, Pushover, email over SMTP and webhooks. Other modules, the rules engine and on-call send messages through it (with acknowledge buttons on ntfy and Telegram, and reports attached where the channel takes files); Send test checks your setup. Add it as a server source and write one channel per line; the module's README has examples for each.",
+  "version": "2.0.0",
+  "description": "Notification channels: ntfy, Telegram, Discord, Slack, Gotify, Matrix, Pushover, email and webhooks. Other modules, the scheduler's rules, reports and on-call send through it, with acknowledge buttons on ntfy and Telegram and report files attached where the channel takes them. Add it as a server source, then add channels in its widget; the tokens and passwords pasted into them are kept out of sight.",
   "runs": ["server"],
   "capabilities": ["network"],
-  "requires": ["curl"],
-  "size": [4, 4],
+  "size": [8, 5],
   "min": [3, 3],
+  "keep": 1,
   "settings": [
-    { "key": "channels", "label": "Channels", "lines": true, "secret": true,
-      "hint": "One per line, optionally named: phone: ntfy://ntfy.sh/my-topic. Types: ntfy, telegram, discord, slack, gotify, matrix, pushover, smtp, smtps, webhook (see the README). Lines starting with # are skipped. Empty means no channels" },
-    { "key": "default", "label": "Default channels",
-      "hint": "Channel names to send to when a message names none, separated by commas, like phone,mail. Empty means every channel" },
-    { "key": "own", "label": "Own channels", "options": ["no", "yes"],
-      "hint": "yes lets on-call contact routes give a whole channel URL of their own (their own ntfy server, Discord webhook…), which UniDash then sends to from the server. Leave it at no unless you trust everyone who sets contact routes" }
+    {
+      "key": "secrets",
+      "label": "Secrets",
+      "lines": true,
+      "secret": true,
+      "independent": true,
+      "hint": "Optional, one per line as name=value: a channel's field can name one as ${name}. Tokens pasted into a channel are kept apart by the source without it. Lines starting with # are skipped"
+    },
+    {
+      "key": "own",
+      "label": "Own channels",
+      "options": ["no", "yes"],
+      "hint": "yes lets on-call contact routes give a whole channel URL of their own (their own ntfy server, Discord webhook…), which UniDash then sends to from the server. Leave it at no unless you trust everyone who sets contact routes"
+    },
+    {
+      "key": "channels",
+      "label": "Channels (moved)",
+      "lines": true,
+      "secret": true,
+      "moved": "channels",
+      "hint": "The old list of channel URLs: the source moves it into the channels in its widget, and its passwords and tokens into a file of its own"
+    },
+    {
+      "key": "default",
+      "label": "Default channels (moved)",
+      "moved": "channels",
+      "hint": "The old list of channels for messages that name none: now each channel's Default switch"
+    }
   ],
   "actions": [
     { "name": "test", "label": "Send test", "confirm": false },
-    { "name": "send", "label": "Send", "hidden": true }
+    { "name": "send", "label": "Send", "hidden": true },
+    { "name": "edit-channels", "label": "Edit channels", "hidden": true }
   ],
-  "report": [
-    { "element": "label", "text": "Channels" },
-    { "element": "list", "rows": "channels", "item": { "label": "{name}", "sub": "{type|upper}" }, "empty": "No channels yet" },
-    { "element": "label", "text": "Last sent" },
-    { "element": "text", "text": "{last.title} · {last.time|time}", "muted": true, "size": "sm", "when": "last" },
-    { "element": "list", "rows": "last.results", "when": "last",
-      "item": { "label": "{channel}", "sub": "{detail}", "tone": "{ok}", "tones": { "true": "good", "false": "bad" } } }
+  "records": {
+    "channels": {
+      "key": "id",
+      "write": "edit-channels",
+      "columns": {
+        "id": "text",
+        "name": "text",
+        "default": "bool",
+        "note": "text",
+        "ntfy": "json",
+        "telegram": "json",
+        "discord": "json",
+        "slack": "json",
+        "gotify": "json",
+        "matrix": "json",
+        "pushover": "json",
+        "email": "json",
+        "webhook": "json"
+      }
+    }
+  },
+  "forms": {
+    "channel": {
+      "table": "channels",
+      "title": "Channel",
+      "prefix": "channel",
+      "fields": [
+        {
+          "key": "name",
+          "type": "text",
+          "label": "Name",
+          "required": true,
+          "placeholder": "like phone or team",
+          "hint": "What senders and on-call's routes call it: letters, digits, -, _ and ."
+        },
+        {
+          "type": "choice",
+          "label": "Sends through",
+          "variants": [
+            {
+              "key": "ntfy",
+              "label": "ntfy",
+              "field": {
+                "type": "group",
+                "fields": [
+                  {
+                    "key": "server",
+                    "type": "text",
+                    "label": "Server",
+                    "placeholder": "https://ntfy.sh",
+                    "hint": "Empty: ntfy.sh. Your own, like https://ntfy.example.com, or http://192.168.1.10:8080 on your network"
+                  },
+                  {
+                    "key": "topic",
+                    "type": "text",
+                    "label": "Topic",
+                    "required": true,
+                    "placeholder": "like unidash-k3v9x2q7",
+                    "hint": "On ntfy.sh anyone who knows a topic can read it: make it long and random. There, without a password, the source keeps it out of sight like one"
+                  },
+                  {
+                    "key": "user",
+                    "type": "text",
+                    "label": "User",
+                    "hint": "For a server with logins. With an access token, leave it empty and give the token as the password"
+                  },
+                  {
+                    "key": "password",
+                    "type": "text",
+                    "label": "Password or access token",
+                    "placeholder": "the password or tk_… token",
+                    "hint": "Paste it here: the source moves it out of the channel into its own folder at once, and shows ${…} in its place. Or name a line of Secrets as ${name}"
+                  }
+                ]
+              }
+            },
+            {
+              "key": "telegram",
+              "label": "Telegram",
+              "field": {
+                "type": "group",
+                "fields": [
+                  {
+                    "key": "token",
+                    "type": "text",
+                    "label": "Bot token",
+                    "required": true,
+                    "placeholder": "123456789:AAH…",
+                    "hint": "From @BotFather. Paste it here: the source moves it out of the channel into its own folder at once, and shows ${…} in its place. Or name a line of Secrets as ${name}"
+                  },
+                  {
+                    "key": "chat",
+                    "type": "text",
+                    "label": "Chat",
+                    "required": true,
+                    "placeholder": "987654321, -100… for a group, or @channelname"
+                  },
+                  {
+                    "key": "callbacks",
+                    "type": "bool",
+                    "label": "On-call's buttons answer inside Telegram",
+                    "hint": "Needs the bot's webhook pointed at UniDash once: see the module's README"
+                  }
+                ]
+              }
+            },
+            {
+              "key": "discord",
+              "label": "Discord",
+              "field": {
+                "type": "group",
+                "fields": [
+                  {
+                    "key": "webhook",
+                    "type": "text",
+                    "label": "Webhook URL",
+                    "required": true,
+                    "placeholder": "https://discord.com/api/webhooks/…",
+                    "hint": "Server settings → Integrations → Webhooks → Copy Webhook URL. Paste it here: the source moves it out of the channel into its own folder at once, and shows ${…} in its place. Or name a line of Secrets as ${name}"
+                  }
+                ]
+              }
+            },
+            {
+              "key": "slack",
+              "label": "Slack",
+              "field": {
+                "type": "group",
+                "fields": [
+                  {
+                    "key": "webhook",
+                    "type": "text",
+                    "label": "Incoming webhook URL",
+                    "placeholder": "https://hooks.slack.com/services/…",
+                    "show": "!token",
+                    "hint": "Or a bot token below instead, which can also send files. Paste it here: the source moves it out of the channel into its own folder at once, and shows ${…} in its place. Or name a line of Secrets as ${name}"
+                  },
+                  {
+                    "key": "token",
+                    "type": "text",
+                    "label": "Bot token",
+                    "placeholder": "xoxb-…",
+                    "hint": "With the chat:write and files:write scopes. Paste it here: the source moves it out of the channel into its own folder at once, and shows ${…} in its place. Or name a line of Secrets as ${name}"
+                  },
+                  {
+                    "key": "channel",
+                    "type": "text",
+                    "label": "Channel id",
+                    "required": true,
+                    "placeholder": "C0123456789",
+                    "show": "token",
+                    "hint": "In the channel's details; invite the bot to it"
+                  }
+                ]
+              }
+            },
+            {
+              "key": "gotify",
+              "label": "Gotify",
+              "field": {
+                "type": "group",
+                "fields": [
+                  {
+                    "key": "server",
+                    "type": "text",
+                    "label": "Server",
+                    "required": true,
+                    "placeholder": "https://gotify.example.com"
+                  },
+                  {
+                    "key": "token",
+                    "type": "text",
+                    "label": "App token",
+                    "required": true,
+                    "placeholder": "the app's token",
+                    "hint": "Apps → Create application. Paste it here: the source moves it out of the channel into its own folder at once, and shows ${…} in its place. Or name a line of Secrets as ${name}"
+                  }
+                ]
+              }
+            },
+            {
+              "key": "matrix",
+              "label": "Matrix",
+              "field": {
+                "type": "group",
+                "fields": [
+                  {
+                    "key": "server",
+                    "type": "text",
+                    "label": "Homeserver",
+                    "required": true,
+                    "placeholder": "https://matrix-client.matrix.org",
+                    "hint": "The client API's address, as Element shows it"
+                  },
+                  {
+                    "key": "token",
+                    "type": "text",
+                    "label": "Access token",
+                    "required": true,
+                    "placeholder": "syt_…",
+                    "hint": "Element: Settings → Help & About → Access Token. Paste it here: the source moves it out of the channel into its own folder at once, and shows ${…} in its place. Or name a line of Secrets as ${name}"
+                  },
+                  {
+                    "key": "room",
+                    "type": "text",
+                    "label": "Room",
+                    "required": true,
+                    "placeholder": "#alerts:example.org or !AbCdEf:example.org",
+                    "hint": "Invite the bot's account to it"
+                  }
+                ]
+              }
+            },
+            {
+              "key": "pushover",
+              "label": "Pushover",
+              "field": {
+                "type": "group",
+                "fields": [
+                  {
+                    "key": "token",
+                    "type": "text",
+                    "label": "App token",
+                    "required": true,
+                    "placeholder": "the application's token",
+                    "hint": "Create an Application/API Token on pushover.net. Paste it here: the source moves it out of the channel into its own folder at once, and shows ${…} in its place. Or name a line of Secrets as ${name}"
+                  },
+                  {
+                    "key": "user",
+                    "type": "text",
+                    "label": "User key",
+                    "required": true,
+                    "placeholder": "uQiRzpo4DXghDmr9QzzfQu27cmVRsG",
+                    "hint": "On your pushover.net dashboard"
+                  }
+                ]
+              }
+            },
+            {
+              "key": "email",
+              "label": "Email",
+              "field": {
+                "type": "group",
+                "fields": [
+                  {
+                    "key": "server",
+                    "type": "text",
+                    "label": "Mail server",
+                    "required": true,
+                    "placeholder": "smtp.gmail.com"
+                  },
+                  {
+                    "key": "security",
+                    "type": "select",
+                    "label": "Encryption",
+                    "default": "starttls",
+                    "options": [
+                      ["starttls", "STARTTLS (port 587): refuses a server without it"],
+                      ["tls", "TLS from the start (port 465)"],
+                      ["none", "None (port 25): a relay on your own network only"]
+                    ]
+                  },
+                  {
+                    "key": "port",
+                    "type": "number",
+                    "label": "Port",
+                    "min": 1,
+                    "max": 65535,
+                    "placeholder": "empty: the encryption's"
+                  },
+                  { "key": "user", "type": "text", "label": "User", "placeholder": "you@gmail.com" },
+                  {
+                    "key": "password",
+                    "type": "text",
+                    "label": "Password",
+                    "placeholder": "the password",
+                    "hint": "Gmail: an app password from myaccount.google.com/apppasswords. Paste it here: the source moves it out of the channel into its own folder at once, and shows ${…} in its place. Or name a line of Secrets as ${name}"
+                  },
+                  {
+                    "key": "from",
+                    "type": "text",
+                    "label": "From",
+                    "placeholder": "empty: the user, when it's an address"
+                  },
+                  {
+                    "key": "to",
+                    "type": "text",
+                    "label": "To",
+                    "placeholder": "empty: the sender. Several with commas"
+                  }
+                ]
+              }
+            },
+            {
+              "key": "webhook",
+              "label": "Webhook",
+              "field": {
+                "type": "group",
+                "fields": [
+                  {
+                    "key": "url",
+                    "type": "text",
+                    "label": "URL",
+                    "required": true,
+                    "placeholder": "https://example.com/hook",
+                    "hint": "It POSTs JSON there. A Discord, Slack, Telegram (sendMessage), ntfy.sh or Gotify (message?token=) URL is sent in that service's own format. The source keeps the URL out of sight, as it may hold a key"
+                  },
+                  { "key": "user", "type": "text", "label": "User", "hint": "For a login (basic auth)" },
+                  {
+                    "key": "password",
+                    "type": "text",
+                    "label": "Password",
+                    "placeholder": "the password",
+                    "hint": "Paste it here: the source moves it out of the channel into its own folder at once, and shows ${…} in its place. Or name a line of Secrets as ${name}"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        { "key": "default", "type": "bool", "label": "Gets the messages that name no channel", "default": true },
+        { "key": "note", "type": "text", "label": "Note", "placeholder": "what it's for, optional" }
+      ]
+    }
+  },
+  "options": [
+    {
+      "key": "show",
+      "label": "Shows",
+      "options": [["both", "Channels and what was sent"], ["channels", "The channels"], ["sent", "What was sent"]],
+      "default": "both"
+    },
+    {
+      "key": "style",
+      "label": "Channels as",
+      "options": [["table", "A table, with buttons"], ["list", "A list, for small cards"]],
+      "default": "table"
+    },
+    { "key": "counts", "label": "Counts at the top", "type": "bool", "default": true }
+  ],
+  "choices": [
+    {
+      "key": "sent",
+      "label": "Sent",
+      "show": "menu",
+      "options": [["recent", "Everything"], ["failures", "Failures only"]],
+      "default": "recent"
+    }
+  ],
+  "layout": [
+    { "element": "text", "text": "{problem}", "tone": "bad", "when": "problem" },
+    { "element": "text", "text": "{note}", "muted": true, "size": "sm", "when": "note" },
+    {
+      "element": "row",
+      "when": "opt.counts",
+      "items": [
+        { "element": "stat", "label": "Channels", "value": "counts.channels" },
+        { "element": "stat", "label": "Sent, last 24 hours", "value": "counts.sent" },
+        {
+          "element": "stat",
+          "label": "Failed, last 24 hours",
+          "value": "counts.failed",
+          "tones": { "0": "good", "*": "bad" }
+        }
+      ]
+    },
+    {
+      "element": "tabs",
+      "items": [
+        {
+          "element": "col",
+          "label": "Channels",
+          "when": { "opt.show": ["both", "channels"] },
+          "items": [
+            {
+              "element": "row",
+              "items": [
+                { "element": "button", "label": "New channel", "form": "channel", "icon": "plus", "small": true },
+                { "element": "button", "label": "Send test", "action": "test", "icon": "bell", "small": true }
+              ]
+            },
+            {
+              "element": "table",
+              "rows": "channels",
+              "when": { "opt.style": "table" },
+              "empty": "No channels yet: add one with New channel",
+              "columns": [
+                {
+                  "key": "state",
+                  "label": "",
+                  "type": "badge",
+                  "map": { "sent": "Sent", "failed": "Failed", "new": "New", "broken": "Broken" },
+                  "tones": { "sent": "good", "failed": "bad", "new": "neutral", "broken": "bad" }
+                },
+                { "key": "name", "label": "Channel" },
+                { "key": "where", "label": "Sends to" },
+                { "key": "default", "label": "Default", "type": "check" },
+                { "key": "time", "label": "Last sent", "type": "time" },
+                { "key": "detail", "label": "How it went" },
+                {
+                  "label": "",
+                  "buttons": [
+                    {
+                      "label": "Test",
+                      "action": "test",
+                      "args": { "channel": "{name}" },
+                      "icon": "bell",
+                      "small": true,
+                      "when": { "state": ["sent", "failed", "new"] }
+                    }
+                  ]
+                },
+                {
+                  "label": "",
+                  "menu": true,
+                  "buttons": [
+                    { "label": "Edit", "form": "channel", "key": "{id}", "icon": "pencil", "when": "id" },
+                    {
+                      "label": "Duplicate",
+                      "form": "channel",
+                      "copy": "{id}",
+                      "values": { "name": "{name}-copy" },
+                      "icon": "copy",
+                      "when": "id"
+                    },
+                    {
+                      "label": "Delete",
+                      "remove": "channels",
+                      "key": "{id}",
+                      "confirm": "Delete {name}?",
+                      "icon": "trash",
+                      "tone": "bad",
+                      "when": "id"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "element": "list",
+              "rows": "channels",
+              "when": { "opt.style": "list" },
+              "empty": "No channels yet",
+              "item": {
+                "label": "{name}",
+                "sub": "{where}",
+                "value": "{detail}",
+                "tone": "{state}",
+                "tones": { "sent": "good", "failed": "bad", "new": "neutral", "broken": "bad" }
+              }
+            }
+          ]
+        },
+        {
+          "element": "table",
+          "label": "Sent",
+          "when": { "opt.show": ["both", "sent"] },
+          "rows": "{opt.sent}",
+          "empty": "Nothing sent yet",
+          "columns": [
+            {
+              "key": "state",
+              "label": "",
+              "type": "badge",
+              "map": { "sent": "Sent", "partly": "Partly", "failed": "Failed" },
+              "tones": { "sent": "good", "partly": "warn", "failed": "bad" }
+            },
+            { "key": "time", "label": "When", "type": "time" },
+            { "key": "title", "label": "Title" },
+            {
+              "key": "severity",
+              "label": "Severity",
+              "map": { "info": "Info", "warning": "Warning", "critical": "Critical" }
+            },
+            { "key": "summary", "label": "Channels" }
+          ]
+        }
+      ]
+    }
   ]
 }

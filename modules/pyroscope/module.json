@@ -1,14 +1,703 @@
 {
+  "api": 1,
   "name": "Pyroscope",
-  "version": "1.0.0",
-  "description": "Takes profiles pushed with Pyroscope's API (pprof and folded stacks from Pyroscope's SDKs, and Grafana Alloy's pyroscope.write) on its own port, into the log store.",
-  "capabilities": ["network"],
-  "runs": ["server"],
-  "keep": 1,
-  "settings": [
-    { "key": "listen", "label": "Listen on", "hint": "Default :4040" },
-    { "key": "key", "label": "Push key", "hint": "Senders send it as a bearer token (Authorization: Bearer KEY) or a basic auth password. Empty: anyone who can reach the port can push", "secret": true }
+  "version": "2.0.0",
+  "description": "Takes profiles pushed with Pyroscope's API (pprof, Java Flight Recorder and folded stacks from Pyroscope's SDKs, and Grafana Alloy's pyroscope.write) on its own port, into the log store. Its widgets show what comes in, by service, the hottest functions, flame graphs, what it refused, and charts by service over time.",
+  "capabilities": [
+    "network"
   ],
-  "profiles": { "labels": { "env": "", "region": "", "namespace": "", "instance": "" } },
-  "report": [{ "element": "text", "text": "Profiles go to the log store: see them in Explore, or chart them with a flame graph query panel.", "muted": true }]
+  "runs": [
+    "server"
+  ],
+  "keep": 1,
+  "size": [
+    8,
+    5
+  ],
+  "min": [
+    4,
+    3
+  ],
+  "settings": [
+    {
+      "key": "listen",
+      "label": "Listen on",
+      "hint": "Default :4040"
+    },
+    {
+      "key": "key",
+      "label": "Push key",
+      "hint": "Senders send it as a bearer token (Authorization: Bearer KEY) or a basic auth password. Empty: anyone who can reach the port can push",
+      "secret": true
+    }
+  ],
+  "profiles": {
+    "labels": {
+      "env": "",
+      "region": "",
+      "namespace": "",
+      "instance": ""
+    }
+  },
+  "records": {
+    "intake": {
+      "key": "id",
+      "columns": {
+        "id": "text",
+        "label": "text",
+        "value": "text",
+        "sub": "text",
+        "tone": "text",
+        "rate": "real",
+        "minute": "int",
+        "total": "int",
+        "last": "int"
+      }
+    },
+    "services": {
+      "key": "service",
+      "columns": {
+        "service": "text",
+        "profiles": "int",
+        "kinds": "text",
+        "first": "int",
+        "last": "int"
+      }
+    },
+    "minutes": {
+      "key": "minute",
+      "columns": {
+        "minute": "text",
+        "t": "int",
+        "profiles": "int",
+        "refused": "int"
+      }
+    },
+    "functions": {
+      "key": "rank",
+      "columns": {
+        "rank": "text",
+        "service": "text",
+        "profile": "text",
+        "function": "text",
+        "self": "real",
+        "total": "real"
+      }
+    },
+    "refused": {
+      "key": "rank",
+      "columns": {
+        "rank": "text",
+        "t": "int",
+        "from": "text",
+        "via": "text",
+        "what": "text",
+        "status": "int",
+        "why": "text",
+        "client": "text"
+      }
+    },
+    "flames": {
+      "key": "id",
+      "columns": {
+        "id": "text",
+        "service": "text",
+        "profile": "text",
+        "tree": "json"
+      }
+    }
+  },
+  "tables": {
+    "services": {
+      "from": "services",
+      "columns": {
+        "service": "text",
+        "profiles": "int"
+      }
+    },
+    "intake": {
+      "from": "intake",
+      "columns": {
+        "profiles": "int",
+        "refused": "int"
+      }
+    }
+  },
+  "history": {
+    "key": [
+      "services/service"
+    ]
+  },
+  "widgets": [
+    {
+      "name": "receiver",
+      "label": "Pyroscope",
+      "description": "Everything in tabs, the parts picked in Edit: what comes in, by service, the hottest functions of their profiles and refused pushes",
+      "options": [
+        {
+          "key": "parts",
+          "label": "Show",
+          "multiple": true,
+          "options": [
+            [
+              "intake",
+              "What comes in"
+            ],
+            [
+              "hour",
+              "The last hour"
+            ],
+            [
+              "range",
+              "Over the time range"
+            ],
+            [
+              "services",
+              "Services"
+            ],
+            [
+              "functions",
+              "Hottest functions"
+            ],
+            [
+              "refused",
+              "Refused requests"
+            ],
+            [
+              "explore",
+              "A link to Explore"
+            ]
+          ],
+          "default": [
+            "intake",
+            "hour",
+            "range",
+            "services",
+            "functions",
+            "refused",
+            "explore"
+          ]
+        }
+      ],
+      "layout": [
+        {
+          "element": "tabs",
+          "items": [
+            {
+              "element": "col",
+              "label": "Overview",
+              "items": [
+                {
+                  "element": "list",
+                  "rows": "records:intake",
+                  "item": {
+                    "label": "{label}",
+                    "value": "{value}",
+                    "sub": "{sub}",
+                    "tone": "{tone}"
+                  },
+                  "when": {
+                    "opt.parts": "intake"
+                  }
+                },
+                {
+                  "element": "chart",
+                  "label": "The last hour, by minute",
+                  "rows": "records:minutes",
+                  "x": "t",
+                  "xFormat": "time",
+                  "type": "bar",
+                  "series": [
+                    {
+                      "key": "profiles",
+                      "label": "Profiles"
+                    },
+                    {
+                      "key": "refused",
+                      "label": "Refused requests",
+                      "tone": "warn"
+                    }
+                  ],
+                  "min": 0,
+                  "when": {
+                    "opt.parts": "hour"
+                  }
+                }
+              ],
+              "when": {
+                "opt.parts": [
+                  "intake",
+                  "hour"
+                ]
+              }
+            },
+            {
+              "element": "col",
+              "label": "Over time",
+              "items": [
+                {
+                  "element": "chart",
+                  "label": "What comes in, a minute",
+                  "series": [
+                    {
+                      "key": "intake/profiles",
+                      "label": "Profiles"
+                    },
+                    {
+                      "key": "intake/refused",
+                      "label": "Refused requests",
+                      "tone": "warn"
+                    }
+                  ],
+                  "min": 0,
+                  "height": 120
+                },
+                {
+                  "element": "chart",
+                  "label": "Profiles a minute, by service",
+                  "series": [
+                    {
+                      "key": "services/profiles",
+                      "each": "service"
+                    }
+                  ],
+                  "min": 0,
+                  "height": 120
+                }
+              ],
+              "when": {
+                "opt.parts": "range"
+              }
+            },
+            {
+              "element": "col",
+              "label": "Services",
+              "items": [
+                {
+                  "element": "chart",
+                  "rows": "records:services",
+                  "x": "service",
+                  "type": "bar",
+                  "series": [
+                    {
+                      "key": "profiles",
+                      "label": "Profiles in the last minute"
+                    }
+                  ],
+                  "min": 0,
+                  "height": 140,
+                  "when": "records:services"
+                },
+                {
+                  "element": "table",
+                  "rows": "records:services",
+                  "empty": "Nothing has come in yet",
+                  "columns": [
+                    {
+                      "key": "service",
+                      "label": "Service",
+                      "link": "/explore?kind=profiles&q=%7Bservice_name%3D%22{service}%22%7D"
+                    },
+                    {
+                      "key": "profiles",
+                      "label": "Profiles"
+                    },
+                    {
+                      "key": "kinds",
+                      "label": "Kinds"
+                    },
+                    {
+                      "key": "last",
+                      "label": "Last seen",
+                      "type": "time"
+                    }
+                  ]
+                }
+              ],
+              "when": {
+                "opt.parts": "services"
+              }
+            },
+            {
+              "element": "table",
+              "rows": "records:functions",
+              "empty": "No profiles lately",
+              "columns": [
+                {
+                  "key": "service",
+                  "label": "Service",
+                  "link": "/explore?kind=profiles&q=%7Bservice_name%3D%22{service}%22%7D"
+                },
+                {
+                  "key": "profile",
+                  "label": "Profile"
+                },
+                {
+                  "key": "function",
+                  "label": "Function"
+                },
+                {
+                  "key": "self",
+                  "label": "Self",
+                  "unit": "%"
+                },
+                {
+                  "key": "total",
+                  "label": "Total",
+                  "unit": "%"
+                }
+              ],
+              "label": "Hottest functions",
+              "when": {
+                "opt.parts": "functions"
+              }
+            },
+            {
+              "element": "table",
+              "rows": "records:refused",
+              "empty": "Nothing refused",
+              "columns": [
+                {
+                  "key": "t",
+                  "label": "When",
+                  "type": "time"
+                },
+                {
+                  "key": "from",
+                  "label": "From"
+                },
+                {
+                  "key": "via",
+                  "label": "Over"
+                },
+                {
+                  "key": "what",
+                  "label": "Request"
+                },
+                {
+                  "key": "status",
+                  "label": "Status"
+                },
+                {
+                  "key": "why",
+                  "label": "Why"
+                }
+              ],
+              "label": "Refused",
+              "when": {
+                "opt.parts": "refused"
+              }
+            }
+          ]
+        },
+        {
+          "element": "markdown",
+          "when": {
+            "opt.parts": "explore"
+          },
+          "text": "See these profiles as flame graphs in [Explore → Profiles](/explore?kind=profiles)."
+        }
+      ]
+    },
+    {
+      "name": "overview",
+      "label": "What comes in",
+      "description": "How much comes in a second and in the last hour, by minute, and what it refused",
+      "size": [
+        4,
+        4
+      ],
+      "min": [
+        3,
+        2
+      ],
+      "layout": [
+        {
+          "element": "list",
+          "rows": "records:intake",
+          "item": {
+            "label": "{label}",
+            "value": "{value}",
+            "sub": "{sub}",
+            "tone": "{tone}"
+          }
+        },
+        {
+          "element": "chart",
+          "label": "The last hour, by minute",
+          "rows": "records:minutes",
+          "x": "t",
+          "xFormat": "time",
+          "type": "bar",
+          "series": [
+            {
+              "key": "profiles",
+              "label": "Profiles"
+            },
+            {
+              "key": "refused",
+              "label": "Refused requests",
+              "tone": "warn"
+            }
+          ],
+          "min": 0
+        },
+        {
+          "element": "markdown",
+          "text": "See these profiles as flame graphs in [Explore → Profiles](/explore?kind=profiles)."
+        }
+      ]
+    },
+    {
+      "name": "history",
+      "label": "Over time",
+      "description": "A chart over the dashboard's time range, picked in Edit: what comes in, or each service's figures",
+      "size": [
+        6,
+        3
+      ],
+      "min": [
+        3,
+        2
+      ],
+      "options": [
+        {
+          "key": "chart",
+          "label": "Chart",
+          "options": [
+            [
+              "intake",
+              "What comes in, a minute"
+            ],
+            [
+              "profiles",
+              "Profiles a minute, by service"
+            ]
+          ],
+          "default": "profiles"
+        }
+      ],
+      "layout": [
+        {
+          "element": "chart",
+          "label": "What comes in, a minute",
+          "series": [
+            {
+              "key": "intake/profiles",
+              "label": "Profiles"
+            },
+            {
+              "key": "intake/refused",
+              "label": "Refused requests",
+              "tone": "warn"
+            }
+          ],
+          "min": 0,
+          "when": {
+            "opt.chart": "intake"
+          }
+        },
+        {
+          "element": "chart",
+          "label": "Profiles a minute, by service",
+          "series": [
+            {
+              "key": "services/profiles",
+              "each": "service"
+            }
+          ],
+          "min": 0,
+          "when": {
+            "opt.chart": "profiles"
+          }
+        }
+      ]
+    },
+    {
+      "name": "services",
+      "label": "Services",
+      "description": "Each service that sends to it: how much, and when it was last seen",
+      "size": [
+        8,
+        4
+      ],
+      "min": [
+        3,
+        2
+      ],
+      "layout": [
+        {
+          "element": "chart",
+          "rows": "records:services",
+          "x": "service",
+          "type": "bar",
+          "series": [
+            {
+              "key": "profiles",
+              "label": "Profiles in the last minute"
+            }
+          ],
+          "min": 0,
+          "height": 140,
+          "when": "records:services"
+        },
+        {
+          "element": "table",
+          "rows": "records:services",
+          "empty": "Nothing has come in yet",
+          "columns": [
+            {
+              "key": "service",
+              "label": "Service",
+              "link": "/explore?kind=profiles&q=%7Bservice_name%3D%22{service}%22%7D"
+            },
+            {
+              "key": "profiles",
+              "label": "Profiles"
+            },
+            {
+              "key": "kinds",
+              "label": "Kinds"
+            },
+            {
+              "key": "last",
+              "label": "Last seen",
+              "type": "time"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "functions",
+      "label": "Hottest functions",
+      "description": "The functions each service's profiles spend most in lately, by itself (self) and with what it calls (total)",
+      "size": [
+        6,
+        4
+      ],
+      "min": [
+        3,
+        2
+      ],
+      "layout": [
+        {
+          "element": "table",
+          "rows": "records:functions",
+          "empty": "No profiles lately",
+          "columns": [
+            {
+              "key": "service",
+              "label": "Service",
+              "link": "/explore?kind=profiles&q=%7Bservice_name%3D%22{service}%22%7D"
+            },
+            {
+              "key": "profile",
+              "label": "Profile"
+            },
+            {
+              "key": "function",
+              "label": "Function"
+            },
+            {
+              "key": "self",
+              "label": "Self",
+              "unit": "%"
+            },
+            {
+              "key": "total",
+              "label": "Total",
+              "unit": "%"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "flame",
+      "label": "Flame graph",
+      "description": "Where each service's profiles spend their time lately, as a flame graph: pick the service and the kind of profile",
+      "size": [
+        8,
+        5
+      ],
+      "min": [
+        4,
+        3
+      ],
+      "choices": [
+        {
+          "key": "service",
+          "label": "Service",
+          "from": "records:flames",
+          "value": "service"
+        },
+        {
+          "key": "profile",
+          "label": "Profile",
+          "from": "records:flames",
+          "value": "profile"
+        }
+      ],
+      "layout": [
+        {
+          "element": "flame",
+          "rows": "records:flames",
+          "where": {
+            "service": "{opt.service}",
+            "profile": "{opt.profile}"
+          },
+          "value": "tree",
+          "icicle": true
+        }
+      ]
+    },
+    {
+      "name": "refused",
+      "label": "Refused requests",
+      "description": "The latest pushes it refused: from where, what they asked and why",
+      "size": [
+        8,
+        3
+      ],
+      "min": [
+        3,
+        2
+      ],
+      "layout": [
+        {
+          "element": "table",
+          "rows": "records:refused",
+          "empty": "Nothing refused",
+          "columns": [
+            {
+              "key": "t",
+              "label": "When",
+              "type": "time"
+            },
+            {
+              "key": "from",
+              "label": "From"
+            },
+            {
+              "key": "via",
+              "label": "Over"
+            },
+            {
+              "key": "what",
+              "label": "Request"
+            },
+            {
+              "key": "status",
+              "label": "Status"
+            },
+            {
+              "key": "why",
+              "label": "Why"
+            }
+          ]
+        }
+      ]
+    }
+  ]
 }

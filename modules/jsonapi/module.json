@@ -1,27 +1,877 @@
 {
+  "api": 1,
   "name": "JSON API",
-  "version": "1.0.0",
-  "description": "Any HTTP API that answers JSON: polls a URL and picks values out with paths, into a live widget and the log store, to chart later, and gives them to UniDash's query panel, as series when the answer holds a list with times.",
-  "runs": ["server"],
-  "capabilities": ["network"],
-  "requires": ["python3"],
-  "interval": 60,
-  "keep": 300,
-  "size": [4, 3],
-  "min": [3, 2],
-  "settings": [
-    { "key": "url", "label": "URL", "required": true,
-      "hint": "The URL to GET, like https://api.example.com/status. $__from and $__to become the time range in unix seconds, like ?start=$__from&end=$__to" },
-    { "key": "headers", "label": "Headers", "lines": true, "secret": true,
-      "hint": "One per line, Name: value, like Authorization: Bearer abc123. Empty means none" },
-    { "key": "paths", "label": "Paths", "lines": true,
-      "hint": "One per line, name: path, like temp: data.sensors[0].temp, or for a list with times, name: items[*].value @ items[*].time. Lines starting with # are skipped. Empty means nothing is polled" },
-    { "key": "interval", "label": "Seconds between polls", "hint": "Default 60, at least 5" }
+  "version": "2.0.0",
+  "description": "Any HTTP API that answers JSON: polls a URL and picks values out with paths, into widgets as numbers, gauges and charts with thresholds, keeps their history, and gives them to UniDash's query panel, as series when the answer holds a list with times. Add and edit paths in its widget.",
+  "runs": [
+    "server"
   ],
-  "actions": [{ "name": "query", "label": "Query", "hidden": true, "returns": "json", "cache": 10 }],
-  "logs": { "labels": { "name": "" }, "anyLabels": true },
-  "report": [
-    { "element": "table", "rows": "*", "unique": "labels", "empty": "No values yet: add queries in this source's settings",
-      "columns": [{ "key": "labels", "label": "Series", "format": "series" }, { "key": "fields.value", "label": "Value", "align": "right" }, { "key": "ts", "label": "At", "format": "time" }] }
+  "capabilities": [
+    "network"
+  ],
+  "keep": 1,
+  "size": [
+    5,
+    4
+  ],
+  "min": [
+    3,
+    2
+  ],
+  "settings": [
+    {
+      "key": "url",
+      "label": "URL",
+      "hint": "The URL to GET, like https://api.example.com/status. $__from and $__to become the time range in unix seconds, like ?start=$__from&end=$__to. Nothing is polled without it"
+    },
+    {
+      "key": "headers",
+      "label": "Headers",
+      "lines": true,
+      "secret": true,
+      "hint": "One per line, Name: value, like Authorization: Bearer abc123. Empty means none"
+    },
+    {
+      "key": "interval",
+      "label": "Seconds between polls",
+      "hint": "Default 60, at least 5"
+    },
+    {
+      "key": "paths",
+      "label": "Paths",
+      "lines": true,
+      "moved": "paths",
+      "hint": "Now the source's paths, edited in its widget: what was here moves there once"
+    }
+  ],
+  "actions": [
+    {
+      "name": "query",
+      "label": "Query",
+      "hidden": true,
+      "returns": "json",
+      "cache": 10
+    },
+    {
+      "name": "edit-paths",
+      "label": "Edit paths",
+      "hidden": true
+    }
+  ],
+  "records": {
+    "paths": {
+      "key": "id",
+      "write": "edit-paths",
+      "columns": {
+        "id": "text",
+        "name": "text",
+        "path": "text",
+        "time": "text",
+        "unit": "text",
+        "warn": "real",
+        "bad": "real",
+        "enabled": "bool"
+      }
+    }
+  },
+  "forms": {
+    "path": {
+      "table": "paths",
+      "title": "Path",
+      "prefix": "p",
+      "new": {
+        "enabled": true
+      },
+      "fields": [
+        {
+          "key": "name",
+          "type": "text",
+          "label": "Name",
+          "required": true,
+          "placeholder": "like temp",
+          "hint": "What its value is called in the widgets and the history: letters, digits, _ and -, starting with a letter"
+        },
+        {
+          "key": "path",
+          "type": "text",
+          "label": "Path",
+          "required": true,
+          "mono": true,
+          "placeholder": "like sensors[0].temperature",
+          "hint": "Keys and indexes from the top of the answer: status.temp, items[0].value, items[-1] (the last), [\"key with.dots\"], list[*] (every item: it takes the last)"
+        },
+        {
+          "key": "time",
+          "type": "text",
+          "label": "Time path",
+          "mono": true,
+          "placeholder": "like items[*].time, for items[*].value",
+          "hint": "For a list of items with times: each item's time, through the same [*] as the path. It then takes the newest value, and the query panel gets a series. Empty for none"
+        },
+        {
+          "key": "unit",
+          "type": "text",
+          "label": "Unit",
+          "placeholder": "like %, °C or W",
+          "suggestions": [
+            "%",
+            "°C",
+            "B",
+            "W",
+            "kWh",
+            "ms"
+          ],
+          "hint": "Shown after its value. B writes bytes as KB, MB and GB"
+        },
+        {
+          "key": "warn",
+          "type": "number",
+          "label": "Warning at",
+          "hint": "Its value turns yellow from here. Empty for none"
+        },
+        {
+          "key": "bad",
+          "type": "number",
+          "label": "Critical at",
+          "hint": "And red from here. Higher is worse, unless this is below the warning, like a battery's charge. Empty for none"
+        },
+        {
+          "key": "enabled",
+          "type": "bool",
+          "label": "On",
+          "default": true
+        }
+      ]
+    }
+  },
+  "table": {
+    "connected": "bool",
+    "ms": "real",
+    "failing": "int"
+  },
+  "tables": {
+    "path": {
+      "from": "results",
+      "columns": {
+        "name": "text",
+        "value": "real",
+        "text": "text",
+        "ms": "real"
+      }
+    }
+  },
+  "history": {
+    "key": [
+      "path/name"
+    ]
+  },
+  "widgets": [
+    {
+      "name": "values",
+      "label": "Values",
+      "description": "Each path's latest values and their state, and the paths, to add, edit and delete",
+      "size": [
+        6,
+        5
+      ],
+      "min": [
+        3,
+        2
+      ],
+      "options": [
+        {
+          "key": "style",
+          "label": "Values as",
+          "options": [
+            [
+              "table",
+              "A table"
+            ],
+            [
+              "list",
+              "A list"
+            ]
+          ],
+          "default": "table"
+        },
+        {
+          "key": "pages",
+          "label": "Pages",
+          "multiple": true,
+          "options": [
+            [
+              "values",
+              "Values"
+            ],
+            [
+              "paths",
+              "Paths"
+            ]
+          ],
+          "default": [
+            "values",
+            "paths"
+          ],
+          "hint": "A report draws each one, one after the other"
+        }
+      ],
+      "layout": [
+        {
+          "element": "text",
+          "text": "{error}",
+          "tone": "bad",
+          "size": "sm",
+          "when": "error"
+        },
+        {
+          "element": "text",
+          "text": "{problem}",
+          "tone": "warn",
+          "size": "sm",
+          "when": "problem"
+        },
+        {
+          "element": "tabs",
+          "items": [
+            {
+              "element": "col",
+              "label": "Values",
+              "when": {
+                "opt.pages": "values"
+              },
+              "items": [
+                {
+                  "element": "table",
+                  "when": {
+                    "opt.style": "table"
+                  },
+                  "rows": "results",
+                  "empty": "No values yet: add a path under Paths",
+                  "columns": [
+                    {
+                      "key": "series",
+                      "label": "Path"
+                    },
+                    {
+                      "key": "shown",
+                      "label": "Value",
+                      "align": "right"
+                    },
+                    {
+                      "key": "state",
+                      "label": "State",
+                      "type": "badge",
+                      "map": {
+                        "good": "OK",
+                        "plain": "OK",
+                        "warn": "Warning",
+                        "bad": "Critical",
+                        "failed": "Failed",
+                        "empty": "No data",
+                        "off": "Off"
+                      },
+                      "tones": {
+                        "good": "good",
+                        "plain": "neutral",
+                        "warn": "warn",
+                        "bad": "bad",
+                        "failed": "bad",
+                        "empty": "warn",
+                        "off": "off"
+                      }
+                    },
+                    {
+                      "key": "note",
+                      "label": "Why"
+                    }
+                  ]
+                },
+                {
+                  "element": "list",
+                  "when": {
+                    "opt.style": "list"
+                  },
+                  "rows": "results",
+                  "empty": "No values yet: add a path under Paths",
+                  "item": {
+                    "label": "{series}",
+                    "sub": "{note}",
+                    "value": "{shown}",
+                    "tone": "{state}",
+                    "tones": {
+                      "good": "good",
+                      "plain": "neutral",
+                      "warn": "warn",
+                      "bad": "bad",
+                      "failed": "bad",
+                      "empty": "warn",
+                      "off": "off"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "element": "col",
+              "label": "Paths",
+              "when": {
+                "opt.pages": "paths"
+              },
+              "items": [
+                {
+                  "element": "row",
+                  "items": [
+                    {
+                      "element": "button",
+                      "label": "New path",
+                      "form": "path",
+                      "icon": "plus",
+                      "small": true
+                    }
+                  ]
+                },
+                {
+                  "element": "table",
+                  "rows": "records:paths",
+                  "empty": "No paths yet",
+                  "columns": [
+                    {
+                      "key": "name",
+                      "label": "Name"
+                    },
+                    {
+                      "key": "path",
+                      "label": "Path"
+                    },
+                    {
+                      "key": "unit",
+                      "label": "Unit"
+                    },
+                    {
+                      "key": "enabled",
+                      "label": "On",
+                      "type": "check"
+                    },
+                    {
+                      "label": "",
+                      "menu": true,
+                      "buttons": [
+                        {
+                          "label": "Edit",
+                          "form": "path",
+                          "key": "{id}",
+                          "icon": "pencil"
+                        },
+                        {
+                          "label": "Duplicate",
+                          "form": "path",
+                          "copy": "{id}",
+                          "values": {
+                            "name": "{name}_copy",
+                            "enabled": false
+                          },
+                          "icon": "copy"
+                        },
+                        {
+                          "label": "Delete",
+                          "remove": "paths",
+                          "key": "{id}",
+                          "confirm": "Delete {name}?",
+                          "icon": "trash",
+                          "tone": "bad"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "element": "text",
+          "text": "Polled {time|time} · {count} paths in {ms} ms · {failing} failing",
+          "muted": true,
+          "size": "sm",
+          "when": "time"
+        }
+      ]
+    },
+    {
+      "name": "value",
+      "label": "One value",
+      "description": "One path's value as a number, a gauge, a bar or a chart of its history, in its state's colour",
+      "size": [
+        3,
+        2
+      ],
+      "min": [
+        2,
+        2
+      ],
+      "options": [
+        {
+          "key": "query",
+          "label": "Path",
+          "from": "queries",
+          "value": "name",
+          "text": "{name}"
+        },
+        {
+          "key": "style",
+          "label": "Show it as",
+          "options": [
+            [
+              "stat",
+              "A number"
+            ],
+            [
+              "tile",
+              "A number and its history"
+            ],
+            [
+              "gauge",
+              "A gauge"
+            ],
+            [
+              "bar",
+              "A bar"
+            ],
+            [
+              "chart",
+              "A chart of its history"
+            ]
+          ],
+          "default": "tile"
+        },
+        {
+          "key": "min",
+          "label": "Lowest",
+          "type": "number",
+          "default": 0,
+          "hint": "Where gauges and bars start"
+        },
+        {
+          "key": "max",
+          "label": "Highest",
+          "type": "number",
+          "default": 100,
+          "hint": "Where gauges and bars end"
+        }
+      ],
+      "layout": [
+        {
+          "element": "empty",
+          "text": "No paths yet: add one in the Values widget",
+          "when": {
+            "count": 0,
+            "off": 0
+          }
+        },
+        {
+          "element": "col",
+          "when": {
+            "opt.style": [
+              "stat",
+              "tile"
+            ]
+          },
+          "items": [
+            {
+              "element": "stat",
+              "when": "q.{opt.query}.is.good",
+              "label": "{q.{opt.query}.name}",
+              "value": "q.{opt.query}.shown",
+              "tone": "good"
+            },
+            {
+              "element": "stat",
+              "when": "q.{opt.query}.is.warn",
+              "label": "{q.{opt.query}.name}",
+              "value": "q.{opt.query}.shown",
+              "tone": "warn"
+            },
+            {
+              "element": "stat",
+              "when": "q.{opt.query}.is.bad",
+              "label": "{q.{opt.query}.name}",
+              "value": "q.{opt.query}.shown",
+              "tone": "bad"
+            },
+            {
+              "element": "stat",
+              "when": "q.{opt.query}.is.plain",
+              "label": "{q.{opt.query}.name}",
+              "value": "q.{opt.query}.shown"
+            },
+            {
+              "element": "stat",
+              "when": "q.{opt.query}.error",
+              "label": "{q.{opt.query}.name}",
+              "value": "q.{opt.query}.shown"
+            }
+          ]
+        },
+        {
+          "element": "sparkline",
+          "when": {
+            "opt.style": "tile"
+          },
+          "value": "path/value",
+          "where": {
+            "name": "{opt.query}"
+          }
+        },
+        {
+          "element": "col",
+          "when": {
+            "opt.style": "gauge"
+          },
+          "items": [
+            {
+              "element": "gauge",
+              "when": "q.{opt.query}.is.good",
+              "label": "{q.{opt.query}.title}",
+              "value": "q.{opt.query}.value",
+              "unit": "",
+              "min": "{opt.min}",
+              "max": "{opt.max}",
+              "tone": "good"
+            },
+            {
+              "element": "gauge",
+              "when": "q.{opt.query}.is.warn",
+              "label": "{q.{opt.query}.title}",
+              "value": "q.{opt.query}.value",
+              "unit": "",
+              "min": "{opt.min}",
+              "max": "{opt.max}",
+              "tone": "warn"
+            },
+            {
+              "element": "gauge",
+              "when": "q.{opt.query}.is.bad",
+              "label": "{q.{opt.query}.title}",
+              "value": "q.{opt.query}.value",
+              "unit": "",
+              "min": "{opt.min}",
+              "max": "{opt.max}",
+              "tone": "bad"
+            },
+            {
+              "element": "gauge",
+              "when": "q.{opt.query}.is.plain",
+              "label": "{q.{opt.query}.title}",
+              "value": "q.{opt.query}.value",
+              "unit": "",
+              "min": "{opt.min}",
+              "max": "{opt.max}"
+            }
+          ]
+        },
+        {
+          "element": "col",
+          "when": {
+            "opt.style": "bar"
+          },
+          "items": [
+            {
+              "element": "bar",
+              "when": "q.{opt.query}.is.good",
+              "label": "{q.{opt.query}.name}",
+              "value": "q.{opt.query}.value",
+              "detail": "{q.{opt.query}.shown}",
+              "min": "{opt.min}",
+              "max": "{opt.max}",
+              "tone": "good"
+            },
+            {
+              "element": "bar",
+              "when": "q.{opt.query}.is.warn",
+              "label": "{q.{opt.query}.name}",
+              "value": "q.{opt.query}.value",
+              "detail": "{q.{opt.query}.shown}",
+              "min": "{opt.min}",
+              "max": "{opt.max}",
+              "tone": "warn"
+            },
+            {
+              "element": "bar",
+              "when": "q.{opt.query}.is.bad",
+              "label": "{q.{opt.query}.name}",
+              "value": "q.{opt.query}.value",
+              "detail": "{q.{opt.query}.shown}",
+              "min": "{opt.min}",
+              "max": "{opt.max}",
+              "tone": "bad"
+            },
+            {
+              "element": "bar",
+              "when": "q.{opt.query}.is.plain",
+              "label": "{q.{opt.query}.name}",
+              "value": "q.{opt.query}.value",
+              "detail": "{q.{opt.query}.shown}",
+              "min": "{opt.min}",
+              "max": "{opt.max}"
+            }
+          ]
+        },
+        {
+          "element": "chart",
+          "when": {
+            "opt.style": "chart"
+          },
+          "label": "{q.{opt.query}.title}",
+          "series": [
+            {
+              "key": "path/value",
+              "label": "{opt.query}",
+              "where": {
+                "name": "{opt.query}"
+              }
+            }
+          ]
+        },
+        {
+          "element": "text",
+          "when": "q.{opt.query}.error",
+          "text": "{q.{opt.query}.error}",
+          "tone": "bad",
+          "size": "sm"
+        },
+        {
+          "element": "text",
+          "when": "q.{opt.query}.is.off",
+          "text": "This path is off",
+          "muted": true,
+          "size": "sm"
+        }
+      ]
+    },
+    {
+      "name": "chart",
+      "label": "Chart",
+      "description": "Every path's values over the dashboard's time range, a line each, or one path's, as a viewer picks",
+      "size": [
+        6,
+        3
+      ],
+      "min": [
+        3,
+        2
+      ],
+      "options": [
+        {
+          "key": "type",
+          "label": "Draw as",
+          "options": [
+            [
+              "line",
+              "Lines"
+            ],
+            [
+              "area",
+              "Areas"
+            ],
+            [
+              "bar",
+              "Bars"
+            ]
+          ],
+          "default": "line"
+        }
+      ],
+      "choices": [
+        {
+          "key": "every",
+          "label": "Every path",
+          "type": "bool",
+          "default": true,
+          "show": "menu"
+        },
+        {
+          "key": "query",
+          "label": "Path",
+          "from": "history:path/name",
+          "show": "menu"
+        }
+      ],
+      "layout": [
+        {
+          "element": "chart",
+          "when": {
+            "opt.every": true
+          },
+          "type": "{opt.type}",
+          "series": [
+            {
+              "key": "path/value",
+              "label": "{name}",
+              "each": "name"
+            }
+          ]
+        },
+        {
+          "element": "chart",
+          "when": {
+            "opt.every": false
+          },
+          "type": "{opt.type}",
+          "series": [
+            {
+              "key": "path/value",
+              "label": "{opt.query}",
+              "where": {
+                "name": "{opt.query}"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "health",
+      "label": "Health",
+      "description": "Whether the source answers, when it last polled, how long the request takes, and what failed",
+      "size": [
+        5,
+        4
+      ],
+      "min": [
+        3,
+        2
+      ],
+      "options": [
+        {
+          "key": "chart",
+          "label": "Chart",
+          "options": [
+            [
+              "queries",
+              "How long each path takes"
+            ],
+            [
+              "poll",
+              "How long the whole poll takes"
+            ],
+            [
+              "none",
+              "None"
+            ]
+          ],
+          "default": "queries"
+        }
+      ],
+      "layout": [
+        {
+          "element": "indicator",
+          "value": "connected",
+          "map": {
+            "true": "Connected",
+            "false": "Not connected"
+          }
+        },
+        {
+          "element": "text",
+          "text": "{error}",
+          "tone": "bad",
+          "size": "sm",
+          "when": "error"
+        },
+        {
+          "element": "text",
+          "text": "{problem}",
+          "tone": "warn",
+          "size": "sm",
+          "when": "problem"
+        },
+        {
+          "element": "table",
+          "rows": "queries",
+          "empty": "No paths yet",
+          "columns": [
+            {
+              "key": "name",
+              "label": "Path"
+            },
+            {
+              "key": "state",
+              "label": "State",
+              "type": "badge",
+              "map": {
+                "good": "OK",
+                "plain": "OK",
+                "warn": "Warning",
+                "bad": "Critical",
+                "failed": "Failed",
+                "empty": "No data",
+                "off": "Off"
+              },
+              "tones": {
+                "good": "good",
+                "plain": "neutral",
+                "warn": "warn",
+                "bad": "bad",
+                "failed": "bad",
+                "empty": "warn",
+                "off": "off"
+              }
+            },
+            {
+              "key": "n",
+              "label": "Series",
+              "align": "right"
+            },
+            {
+              "key": "ms",
+              "label": "ms",
+              "align": "right"
+            },
+            {
+              "key": "error",
+              "label": "Error"
+            }
+          ]
+        },
+        {
+          "element": "chart",
+          "when": {
+            "opt.chart": "queries"
+          },
+          "unit": "ms",
+          "min": 0,
+          "height": 110,
+          "series": [
+            {
+              "key": "path/ms",
+              "each": "name",
+              "label": "{name}"
+            }
+          ]
+        },
+        {
+          "element": "chart",
+          "when": {
+            "opt.chart": "poll"
+          },
+          "unit": "ms",
+          "min": 0,
+          "height": 110,
+          "series": [
+            {
+              "key": "ms",
+              "label": "Whole poll"
+            }
+          ]
+        },
+        {
+          "element": "text",
+          "text": "Polled {time|time} · {count} paths in {ms} ms · {failing} failing",
+          "muted": true,
+          "size": "sm",
+          "when": "time"
+        }
+      ]
+    }
   ]
 }

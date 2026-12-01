@@ -1,0 +1,8 @@
+{
+  "cases": [
+    { "name": "reads the files a pattern finds, from their start", "settings": { "paths": "testdata/*.log", "from": "start" }, "for": "8s",
+      "expect": { "match": { "labels.file": "testdata/app\\.log$", "line": "app started on port 8080" } } },
+    { "name": "joins a stack trace to the line before", "settings": { "paths": "testdata/**/*.log", "from": "start", "multiline": "^\\d{4}-\\d\\d-\\d\\d" }, "for": "8s",
+      "expect": { "match": { "line": "(?s)request failed\\njava\\.lang\\.IllegalStateException.*\\n    at app\\.Report" } } }
+  ]
+}

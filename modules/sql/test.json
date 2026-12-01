@@ -1,0 +1,292 @@
+{
+  "settings": {
+    "driver": "sqlite",
+    "dsn": ":memory:"
+  },
+  "cases": [
+    {
+      "name": "no queries yet: connected, with nothing to list",
+      "settings": {
+        "driver": "sqlite",
+        "dsn": ":memory:"
+      },
+      "expect": {
+        "fields": [
+          "queries",
+          "results",
+          "q",
+          "failed"
+        ],
+        "values": {
+          "connected": true,
+          "count": 0,
+          "failing": 0
+        },
+        "match": {
+          "server": "^SQLite 3\\."
+        }
+      }
+    },
+    {
+      "name": "moves the old Queries setting into its records, once",
+      "settings": {
+        "driver": "sqlite",
+        "dsn": ":memory:",
+        "queries": "# counts\norders: SELECT 42\nsize.mb: SELECT 1.5\nSELECT 'no name'"
+      },
+      "expect": {
+        "records": {
+          "queries": 3
+        },
+        "deleted": [
+          "queries"
+        ],
+        "values": {
+          "q.orders.value": 42,
+          "q.size_mb.value": 1.5,
+          "q.query3.text": "no name",
+          "queries.0.id": "q1"
+        }
+      }
+    },
+    {
+      "name": "polls the queries in its records: values, texts, rows and units",
+      "settings": {
+        "driver": "sqlite",
+        "dsn": ":memory:"
+      },
+      "records": {
+        "queries": [
+          {
+            "id": "q1",
+            "name": "orders",
+            "label": "Orders today",
+            "sql": "SELECT 1234567 AS total",
+            "unit": "orders",
+            "enabled": true
+          },
+          {
+            "id": "q2",
+            "name": "version",
+            "sql": "SELECT sqlite_version() AS v"
+          },
+          {
+            "id": "q3",
+            "name": "top",
+            "sql": "WITH RECURSIVE c(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM c WHERE n < 60) SELECT n, 'item ' || n AS name FROM c"
+          },
+          {
+            "id": "q4",
+            "name": "none",
+            "sql": "SELECT 1 WHERE 0"
+          },
+          {
+            "id": "q5",
+            "name": "paused",
+            "sql": "SELECT 1",
+            "enabled": false
+          }
+        ]
+      },
+      "expect": {
+        "values": {
+          "queries.0.shown": "1,234,567 orders",
+          "queries.0.title": "Orders today",
+          "results.0.name": "orders",
+          "results.0.value": 1234567,
+          "q.version.kind": "text",
+          "q.top.rows": 60,
+          "q.top.more": 10,
+          "q.top.table.0.name": "item 1",
+          "q.none.kind": "empty",
+          "queries.3.shown": "no rows",
+          "q.paused.kind": "off",
+          "queries.4.state": "off",
+          "count": 4,
+          "failing": 0
+        }
+      }
+    },
+    {
+      "name": "refuses a query that writes, and says why",
+      "settings": {
+        "driver": "sqlite",
+        "dsn": ":memory:"
+      },
+      "records": {
+        "queries": [
+          {
+            "id": "q1",
+            "name": "drop",
+            "sql": "DROP TABLE orders"
+          },
+          {
+            "id": "q2",
+            "name": "two",
+            "sql": "SELECT 1; SELECT 2"
+          },
+          {
+            "id": "q3",
+            "name": "bad name",
+            "sql": "SELECT 1"
+          }
+        ]
+      },
+      "expect": {
+        "values": {
+          "failing": 3,
+          "queries.0.state": "error",
+          "q.drop.kind": "error"
+        },
+        "match": {
+          "queries.0.error": "only SELECT",
+          "q.two.error": "one statement",
+          "queries.2.error": "letters, digits"
+        }
+      }
+    },
+    {
+      "name": "the query action: rows with a time column are series",
+      "settings": {
+        "driver": "sqlite",
+        "dsn": ":memory:"
+      },
+      "action": "query",
+      "args": {
+        "q": "WITH RECURSIVE c(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM c WHERE n < 3) SELECT $__from + n * 60 AS time, 'h' || (n % 2) AS host, n * 1.5 AS v FROM c",
+        "from": "1700000000",
+        "to": "1700003600"
+      },
+      "expect": {
+        "values": {
+          "kind": "series",
+          "series.0.labels.host": "h1",
+          "series.0.labels.field": "v",
+          "series.0.points.0.t": 1700000060000000000,
+          "series.0.points.1.v": 4.5
+        }
+      }
+    },
+    {
+      "name": "the query action: other rows are a table",
+      "settings": {
+        "driver": "sqlite",
+        "dsn": ":memory:"
+      },
+      "action": "query",
+      "args": {
+        "q": "SELECT 'x' AS name, '007' AS zip, NULL AS note"
+      },
+      "expect": {
+        "values": {
+          "kind": "table",
+          "columns.1": "zip",
+          "rows.0.1": "007"
+        }
+      }
+    },
+    {
+      "name": "the query action refuses writes",
+      "settings": {
+        "driver": "sqlite",
+        "dsn": ":memory:"
+      },
+      "action": "query",
+      "args": {
+        "q": "DELETE FROM orders"
+      },
+      "expect": {
+        "error": "only SELECT, WITH, SHOW and EXPLAIN"
+      }
+    },
+    {
+      "name": "a SQLite file that isn't there",
+      "settings": {
+        "driver": "sqlite",
+        "dsn": "/nonexistent/shop.db"
+      },
+      "expect": {
+        "values": {
+          "connected": false
+        },
+        "match": {
+          "error": "^there is no database file at /nonexistent/shop.db$"
+        }
+      }
+    },
+    {
+      "name": "a PostgreSQL that doesn't answer",
+      "settings": {
+        "driver": "postgres",
+        "dsn": "postgres://reader:s3cret@127.0.0.1:1/shop?sslmode=disable"
+      },
+      "records": {
+        "queries": [
+          {
+            "id": "q1",
+            "name": "n",
+            "sql": "SELECT 1"
+          }
+        ]
+      },
+      "expect": {
+        "values": {
+          "connected": false,
+          "failing": 1,
+          "queries.0.error": "not connected"
+        },
+        "match": {
+          "error": "^[^3]*refused"
+        }
+      }
+    },
+    {
+      "name": "a MySQL that doesn't answer",
+      "settings": {
+        "driver": "mysql",
+        "dsn": "mysql://reader:s3cret@127.0.0.1:1/shop"
+      },
+      "expect": {
+        "values": {
+          "connected": false
+        },
+        "match": {
+          "error": "refused"
+        }
+      }
+    },
+    {
+      "name": "a DSN of the wrong kind says how to write it",
+      "settings": {
+        "driver": "mysql",
+        "dsn": "postgres://reader:s3cret@db/shop"
+      },
+      "expect": {
+        "values": {
+          "connected": false,
+          "error": "write the DSN like mysql://user:password@host:3306/database"
+        }
+      }
+    },
+    {
+      "name": "without a DSN it says what to set",
+      "expect": {
+        "values": {
+          "connected": false,
+          "error": "set the DSN in the source's settings"
+        }
+      }
+    },
+    {
+      "name": "edit-queries only says who may edit them",
+      "settings": {
+        "driver": "sqlite",
+        "dsn": ":memory:"
+      },
+      "action": "edit-queries",
+      "expect": {
+        "output": "edit them in the widget"
+      }
+    }
+  ]
+}

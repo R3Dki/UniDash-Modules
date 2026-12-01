@@ -1,6 +1,6 @@
 #!/bin/sh
-# Follows the files in $SETTING_PATHS, one pattern per line, with the tailer built into unidash (see
-# "unidash tail"). It keeps each file's position in $UNIDASH_STATE, so a restart neither repeats nor
+# Follows the files in $SETTING_PATHS, one pattern per line (/var/log/*.log without any), with the tailer built
+# into unidash (see "unidash tail"). It keeps each file's position in $UNIDASH_STATE, so a restart neither repeats nor
 # misses lines.
 set -eu
 set -f # the patterns are for unidash to expand, not the shell
@@ -8,10 +8,7 @@ IFS='
 '
 set -- $(printf '%s\n' "${SETTING_PATHS:-}" | tr -d '\r' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//; /^$/d')
 unset IFS
-if [ $# -eq 0 ]; then
-	echo "files: no files to follow: add patterns like /var/log/*.log to the Files setting, one per line" >&2
-	exit 1
-fi
+[ $# -gt 0 ] || set -- '/var/log/*.log'
 set -- -- "$@"
 [ -z "${SETTING_MULTILINE:-}" ] || set -- -multiline "$SETTING_MULTILINE" "$@"
 [ -z "${UNIDASH_STATE:-}" ] || set -- -state "$UNIDASH_STATE" "$@"

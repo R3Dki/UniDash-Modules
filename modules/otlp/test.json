@@ -1,0 +1,11 @@
+{
+  "cases": [
+    { "name": "writes what it takes in for its widget", "settings": { "listen": "127.0.0.1:0", "grpc": "off" }, "for": "3s",
+      "expect": { "records": { "intake": 2, "services": 0, "refused": 0 } } },
+    { "name": "over gRPC too, with a push key and its own labels", "settings": { "listen": "127.0.0.1:0", "grpc": "127.0.0.1:0", "key": "s3cret", "labels": "service_name,host" }, "for": "3s",
+      "expect": { "records": { "intake": 2 } } },
+    { "name": "prints what came in for its history tables, the first time 15 seconds after it starts", "settings": { "listen": "127.0.0.1:0", "grpc": "off" }, "for": "25s",
+      "expect": { "values": { "table": "services", "intake.0.spans": 0, "intake.0.lines": 0, "intake.0.profiles": 0, "intake.0.refused": 0 }, "records": { "flames": 0 } } },
+    { "name": "refuses an address it can't listen on", "settings": { "listen": "nope" }, "expect": { "error": "missing port in address" } }
+  ]
+}

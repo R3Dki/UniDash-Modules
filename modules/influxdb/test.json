@@ -1,0 +1,170 @@
+{
+  "cases": [
+    {
+      "name": "no queries yet: not polling anything, with nothing to list",
+      "settings": {
+        "url": "http://127.0.0.1:9"
+      },
+      "expect": {
+        "fields": [
+          "results",
+          "queries",
+          "q"
+        ],
+        "values": {
+          "connected": true,
+          "count": 0,
+          "failing": 0
+        }
+      }
+    },
+    {
+      "name": "moves the old queries setting into its records, once",
+      "settings": {
+        "url": "http://127.0.0.1:9",
+        "org": "home",
+        "queries": "temp: from(bucket: \"home\") |> range(start: -15m) |> last()\n# old: buckets()\npower: from(bucket: \"home\") |> range(start: -5m) |> last()"
+      },
+      "expect": {
+        "records": {
+          "queries": 3
+        },
+        "deleted": [
+          "queries"
+        ],
+        "values": {
+          "count": 2,
+          "off": 1,
+          "q.power.state": "failed",
+          "q.old.state": "off"
+        }
+      }
+    },
+    {
+      "name": "polls the queries in its records, and says why one failed",
+      "settings": {
+        "url": "http://127.0.0.1:9",
+        "language": "influxql",
+        "bucket": "telegraf"
+      },
+      "records": {
+        "queries": [
+          {
+            "id": "q1",
+            "name": "cpu",
+            "query": "SELECT last(usage_user) FROM cpu",
+            "enabled": true,
+            "warn": 80
+          },
+          {
+            "id": "q2",
+            "name": "off",
+            "query": "x",
+            "enabled": false
+          }
+        ]
+      },
+      "expect": {
+        "records": {
+          "queries": 2
+        },
+        "values": {
+          "q.cpu.state": "failed",
+          "q.off.state": "off",
+          "connected": false,
+          "results.0.name": "cpu"
+        },
+        "match": {
+          "q.cpu.error": "refused"
+        }
+      }
+    },
+    {
+      "name": "Flux without an organization says so",
+      "settings": {
+        "url": "http://127.0.0.1:9"
+      },
+      "records": {
+        "queries": [
+          {
+            "id": "q1",
+            "name": "temp",
+            "query": "buckets()"
+          }
+        ]
+      },
+      "expect": {
+        "values": {
+          "q.temp.error": "set the organization (org), which Flux needs"
+        }
+      }
+    },
+    {
+      "name": "without a URL it says so",
+      "settings": {
+        "url": "localhost:8086"
+      },
+      "records": {
+        "queries": [
+          {
+            "id": "q1",
+            "name": "temp",
+            "query": "x"
+          }
+        ]
+      },
+      "expect": {
+        "values": {
+          "error": "set the URL, like http://localhost:8086",
+          "connected": false
+        }
+      }
+    },
+    {
+      "name": "a bad interval stops it",
+      "settings": {
+        "url": "http://127.0.0.1:9",
+        "interval": "soon"
+      },
+      "expect": {
+        "error": "whole number"
+      }
+    },
+    {
+      "name": "the query action needs a query",
+      "settings": {
+        "url": "http://127.0.0.1:9"
+      },
+      "action": "query",
+      "args": {},
+      "expect": {
+        "error": "give a query in q"
+      }
+    },
+    {
+      "name": "the query action says why the server didn't answer",
+      "settings": {
+        "url": "http://127.0.0.1:9",
+        "language": "sql",
+        "bucket": "db"
+      },
+      "action": "query",
+      "args": {
+        "q": "SELECT 1"
+      },
+      "expect": {
+        "error": "refused"
+      }
+    },
+    {
+      "name": "edit-queries only says who may edit them",
+      "settings": {
+        "url": "http://127.0.0.1:9"
+      },
+      "action": "edit-queries",
+      "expect": {
+        "output": "Edit them in the widget"
+      }
+    }
+  ]
+}

@@ -1,28 +1,895 @@
 {
+  "api": 1,
   "name": "Prometheus",
-  "version": "1.0.0",
-  "description": "PromQL from Prometheus, VictoriaMetrics, Mimir, Thanos or Cortex: polls your queries into a live widget and the log store, to chart later, and answers range queries for UniDash's query panel.",
-  "runs": ["server"],
-  "capabilities": ["network"],
-  "requires": ["python3"],
-  "interval": 60,
-  "keep": 300,
-  "size": [4, 3],
-  "min": [3, 2],
-  "settings": [
-    { "key": "url", "label": "URL", "required": true,
-      "hint": "The API's base URL, like http://localhost:9090 (VictoriaMetrics: http://host:8428, Mimir: http://host:8080/prometheus)" },
-    { "key": "auth", "label": "Authorization", "secret": true,
-      "hint": "Bearer <token>, or user:password for basic auth. Empty means none" },
-    { "key": "tenant", "label": "Tenant", "hint": "Sent as X-Scope-OrgID, for Mimir, Cortex or Thanos with tenants. Empty means none" },
-    { "key": "queries", "label": "Queries", "lines": true,
-      "hint": "One per line, name: PromQL, like cpu: 1 - avg(rate(node_cpu_seconds_total{mode=\"idle\"}[5m])). Lines starting with # are skipped. Empty means nothing is polled; the query panel can still use this source" },
-    { "key": "interval", "label": "Seconds between polls", "hint": "Default 60, at least 5" }
+  "version": "2.0.0",
+  "description": "PromQL from Prometheus, VictoriaMetrics, Mimir, Thanos or Cortex: polls your queries into widgets as numbers, gauges and charts with thresholds, keeps their history, and answers range queries for UniDash's query panel. Add and edit queries in its widget.",
+  "runs": [
+    "server"
   ],
-  "actions": [{ "name": "query", "label": "Query", "hidden": true, "returns": "json", "cache": 10 }],
-  "logs": { "labels": { "name": "" }, "anyLabels": true },
-  "report": [
-    { "element": "table", "rows": "*", "unique": "labels", "empty": "No values yet: add queries in this source's settings",
-      "columns": [{ "key": "labels", "label": "Series", "format": "series" }, { "key": "fields.value", "label": "Value", "align": "right" }, { "key": "ts", "label": "At", "format": "time" }] }
+  "capabilities": [
+    "network"
+  ],
+  "keep": 1,
+  "size": [
+    5,
+    4
+  ],
+  "min": [
+    3,
+    2
+  ],
+  "settings": [
+    {
+      "key": "url",
+      "label": "URL",
+      "hint": "The API's base URL, like http://localhost:9090 (VictoriaMetrics: http://host:8428, Mimir: http://host:8080/prometheus). Nothing is polled without it"
+    },
+    {
+      "key": "auth",
+      "label": "Authorization",
+      "secret": true,
+      "hint": "Bearer <token>, or user:password for basic auth. Empty means none"
+    },
+    {
+      "key": "tenant",
+      "label": "Tenant",
+      "hint": "Sent as X-Scope-OrgID, for Mimir, Cortex or Thanos with tenants. Empty means none"
+    },
+    {
+      "key": "interval",
+      "label": "Seconds between polls",
+      "hint": "Default 60, at least 5"
+    },
+    {
+      "key": "queries",
+      "label": "Queries",
+      "lines": true,
+      "moved": "queries",
+      "hint": "Now the source's queries, edited in its widget: what was here moves there once"
+    }
+  ],
+  "actions": [
+    {
+      "name": "query",
+      "label": "Query",
+      "hidden": true,
+      "returns": "json",
+      "cache": 10
+    },
+    {
+      "name": "edit-queries",
+      "label": "Edit queries",
+      "hidden": true
+    }
+  ],
+  "records": {
+    "queries": {
+      "key": "id",
+      "write": "edit-queries",
+      "columns": {
+        "id": "text",
+        "name": "text",
+        "query": "text",
+        "unit": "text",
+        "warn": "real",
+        "bad": "real",
+        "enabled": "bool"
+      }
+    }
+  },
+  "forms": {
+    "query": {
+      "table": "queries",
+      "title": "Query",
+      "prefix": "q",
+      "new": {
+        "enabled": true
+      },
+      "fields": [
+        {
+          "key": "name",
+          "type": "text",
+          "label": "Name",
+          "required": true,
+          "placeholder": "like cpu",
+          "hint": "What its values are called in the widgets and the history: letters, digits, _ and -, starting with a letter"
+        },
+        {
+          "key": "query",
+          "type": "text",
+          "label": "PromQL",
+          "required": true,
+          "lines": 3,
+          "mono": true,
+          "placeholder": "1 - avg(rate(node_cpu_seconds_total{mode=\"idle\"}[5m]))",
+          "hint": "Asked for its value now, every poll. $__interval becomes the poll interval, like 60s. A query of several series gives a value for each"
+        },
+        {
+          "key": "unit",
+          "type": "text",
+          "label": "Unit",
+          "placeholder": "like %, °C or req/s",
+          "suggestions": [
+            "%",
+            "°C",
+            "B",
+            "s",
+            "ms",
+            "req/s"
+          ],
+          "hint": "Shown after its values. B writes bytes as KB, MB and GB"
+        },
+        {
+          "key": "warn",
+          "type": "number",
+          "label": "Warning at",
+          "hint": "Its values turn yellow from here. Empty for none"
+        },
+        {
+          "key": "bad",
+          "type": "number",
+          "label": "Critical at",
+          "hint": "And red from here. Higher is worse, unless this is below the warning, like free space. Empty for none"
+        },
+        {
+          "key": "enabled",
+          "type": "bool",
+          "label": "On",
+          "default": true
+        }
+      ]
+    }
+  },
+  "table": {
+    "connected": "bool",
+    "ms": "real",
+    "failing": "int"
+  },
+  "tables": {
+    "query": {
+      "from": "results",
+      "columns": {
+        "name": "text",
+        "series": "text",
+        "value": "real",
+        "ms": "real"
+      }
+    }
+  },
+  "history": {
+    "key": [
+      "query/name",
+      "query/series"
+    ]
+  },
+  "widgets": [
+    {
+      "name": "values",
+      "label": "Values",
+      "description": "Each query's latest values and their state, and the queries, to add, edit and delete",
+      "size": [
+        6,
+        5
+      ],
+      "min": [
+        3,
+        2
+      ],
+      "options": [
+        {
+          "key": "style",
+          "label": "Values as",
+          "options": [
+            [
+              "table",
+              "A table"
+            ],
+            [
+              "list",
+              "A list"
+            ]
+          ],
+          "default": "table"
+        },
+        {
+          "key": "pages",
+          "label": "Pages",
+          "multiple": true,
+          "options": [
+            [
+              "values",
+              "Values"
+            ],
+            [
+              "queries",
+              "Queries"
+            ]
+          ],
+          "default": [
+            "values",
+            "queries"
+          ],
+          "hint": "A report draws each one, one after the other"
+        }
+      ],
+      "layout": [
+        {
+          "element": "text",
+          "text": "{error}",
+          "tone": "bad",
+          "size": "sm",
+          "when": "error"
+        },
+        {
+          "element": "text",
+          "text": "{problem}",
+          "tone": "warn",
+          "size": "sm",
+          "when": "problem"
+        },
+        {
+          "element": "tabs",
+          "items": [
+            {
+              "element": "col",
+              "label": "Values",
+              "when": {
+                "opt.pages": "values"
+              },
+              "items": [
+                {
+                  "element": "table",
+                  "when": {
+                    "opt.style": "table"
+                  },
+                  "rows": "results",
+                  "empty": "No values yet: add a query under Queries",
+                  "columns": [
+                    {
+                      "key": "series",
+                      "label": "Series"
+                    },
+                    {
+                      "key": "shown",
+                      "label": "Value",
+                      "align": "right"
+                    },
+                    {
+                      "key": "state",
+                      "label": "State",
+                      "type": "badge",
+                      "map": {
+                        "good": "OK",
+                        "plain": "OK",
+                        "warn": "Warning",
+                        "bad": "Critical",
+                        "failed": "Failed",
+                        "empty": "No data",
+                        "off": "Off"
+                      },
+                      "tones": {
+                        "good": "good",
+                        "plain": "neutral",
+                        "warn": "warn",
+                        "bad": "bad",
+                        "failed": "bad",
+                        "empty": "warn",
+                        "off": "off"
+                      }
+                    },
+                    {
+                      "key": "note",
+                      "label": "Why"
+                    }
+                  ]
+                },
+                {
+                  "element": "list",
+                  "when": {
+                    "opt.style": "list"
+                  },
+                  "rows": "results",
+                  "empty": "No values yet: add a query under Queries",
+                  "item": {
+                    "label": "{series}",
+                    "sub": "{note}",
+                    "value": "{shown}",
+                    "tone": "{state}",
+                    "tones": {
+                      "good": "good",
+                      "plain": "neutral",
+                      "warn": "warn",
+                      "bad": "bad",
+                      "failed": "bad",
+                      "empty": "warn",
+                      "off": "off"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "element": "col",
+              "label": "Queries",
+              "when": {
+                "opt.pages": "queries"
+              },
+              "items": [
+                {
+                  "element": "row",
+                  "items": [
+                    {
+                      "element": "button",
+                      "label": "New query",
+                      "form": "query",
+                      "icon": "plus",
+                      "small": true
+                    }
+                  ]
+                },
+                {
+                  "element": "table",
+                  "rows": "records:queries",
+                  "empty": "No queries yet",
+                  "columns": [
+                    {
+                      "key": "name",
+                      "label": "Name"
+                    },
+                    {
+                      "key": "query",
+                      "label": "PromQL"
+                    },
+                    {
+                      "key": "unit",
+                      "label": "Unit"
+                    },
+                    {
+                      "key": "enabled",
+                      "label": "On",
+                      "type": "check"
+                    },
+                    {
+                      "label": "",
+                      "menu": true,
+                      "buttons": [
+                        {
+                          "label": "Edit",
+                          "form": "query",
+                          "key": "{id}",
+                          "icon": "pencil"
+                        },
+                        {
+                          "label": "Duplicate",
+                          "form": "query",
+                          "copy": "{id}",
+                          "values": {
+                            "name": "{name}_copy",
+                            "enabled": false
+                          },
+                          "icon": "copy"
+                        },
+                        {
+                          "label": "Delete",
+                          "remove": "queries",
+                          "key": "{id}",
+                          "confirm": "Delete {name}?",
+                          "icon": "trash",
+                          "tone": "bad"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "element": "text",
+          "text": "Polled {time|time} · {count} queries in {ms} ms · {failing} failing",
+          "muted": true,
+          "size": "sm",
+          "when": "time"
+        }
+      ]
+    },
+    {
+      "name": "value",
+      "label": "One value",
+      "description": "One query's value as a number, a gauge, a bar or a chart of its history, in its state's colour, with each series when it has several",
+      "size": [
+        3,
+        2
+      ],
+      "min": [
+        2,
+        2
+      ],
+      "options": [
+        {
+          "key": "query",
+          "label": "Query",
+          "from": "queries",
+          "value": "name",
+          "text": "{name}"
+        },
+        {
+          "key": "style",
+          "label": "Show it as",
+          "options": [
+            [
+              "stat",
+              "A number"
+            ],
+            [
+              "tile",
+              "A number and its history"
+            ],
+            [
+              "gauge",
+              "A gauge"
+            ],
+            [
+              "bar",
+              "A bar"
+            ],
+            [
+              "chart",
+              "A chart of its history"
+            ]
+          ],
+          "default": "tile"
+        },
+        {
+          "key": "min",
+          "label": "Lowest",
+          "type": "number",
+          "default": 0,
+          "hint": "Where gauges and bars start"
+        },
+        {
+          "key": "max",
+          "label": "Highest",
+          "type": "number",
+          "default": 100,
+          "hint": "Where gauges and bars end"
+        }
+      ],
+      "layout": [
+        {
+          "element": "empty",
+          "text": "No queries yet: add one in the Values widget",
+          "when": {
+            "count": 0,
+            "off": 0
+          }
+        },
+        {
+          "element": "col",
+          "when": {
+            "opt.style": [
+              "stat",
+              "tile"
+            ]
+          },
+          "items": [
+            {
+              "element": "stat",
+              "when": "q.{opt.query}.is.good",
+              "label": "{q.{opt.query}.name}",
+              "value": "q.{opt.query}.shown",
+              "tone": "good"
+            },
+            {
+              "element": "stat",
+              "when": "q.{opt.query}.is.warn",
+              "label": "{q.{opt.query}.name}",
+              "value": "q.{opt.query}.shown",
+              "tone": "warn"
+            },
+            {
+              "element": "stat",
+              "when": "q.{opt.query}.is.bad",
+              "label": "{q.{opt.query}.name}",
+              "value": "q.{opt.query}.shown",
+              "tone": "bad"
+            },
+            {
+              "element": "stat",
+              "when": "q.{opt.query}.is.plain",
+              "label": "{q.{opt.query}.name}",
+              "value": "q.{opt.query}.shown"
+            },
+            {
+              "element": "stat",
+              "when": "q.{opt.query}.error",
+              "label": "{q.{opt.query}.name}",
+              "value": "q.{opt.query}.shown"
+            }
+          ]
+        },
+        {
+          "element": "sparkline",
+          "when": {
+            "opt.style": "tile"
+          },
+          "value": "query/value",
+          "where": {
+            "name": "{opt.query}"
+          }
+        },
+        {
+          "element": "col",
+          "when": {
+            "opt.style": "gauge"
+          },
+          "items": [
+            {
+              "element": "gauge",
+              "when": "q.{opt.query}.is.good",
+              "label": "{q.{opt.query}.title}",
+              "value": "q.{opt.query}.value",
+              "unit": "",
+              "min": "{opt.min}",
+              "max": "{opt.max}",
+              "tone": "good"
+            },
+            {
+              "element": "gauge",
+              "when": "q.{opt.query}.is.warn",
+              "label": "{q.{opt.query}.title}",
+              "value": "q.{opt.query}.value",
+              "unit": "",
+              "min": "{opt.min}",
+              "max": "{opt.max}",
+              "tone": "warn"
+            },
+            {
+              "element": "gauge",
+              "when": "q.{opt.query}.is.bad",
+              "label": "{q.{opt.query}.title}",
+              "value": "q.{opt.query}.value",
+              "unit": "",
+              "min": "{opt.min}",
+              "max": "{opt.max}",
+              "tone": "bad"
+            },
+            {
+              "element": "gauge",
+              "when": "q.{opt.query}.is.plain",
+              "label": "{q.{opt.query}.title}",
+              "value": "q.{opt.query}.value",
+              "unit": "",
+              "min": "{opt.min}",
+              "max": "{opt.max}"
+            }
+          ]
+        },
+        {
+          "element": "col",
+          "when": {
+            "opt.style": "bar"
+          },
+          "items": [
+            {
+              "element": "bar",
+              "when": "q.{opt.query}.is.good",
+              "label": "{q.{opt.query}.name}",
+              "value": "q.{opt.query}.value",
+              "detail": "{q.{opt.query}.shown}",
+              "min": "{opt.min}",
+              "max": "{opt.max}",
+              "tone": "good"
+            },
+            {
+              "element": "bar",
+              "when": "q.{opt.query}.is.warn",
+              "label": "{q.{opt.query}.name}",
+              "value": "q.{opt.query}.value",
+              "detail": "{q.{opt.query}.shown}",
+              "min": "{opt.min}",
+              "max": "{opt.max}",
+              "tone": "warn"
+            },
+            {
+              "element": "bar",
+              "when": "q.{opt.query}.is.bad",
+              "label": "{q.{opt.query}.name}",
+              "value": "q.{opt.query}.value",
+              "detail": "{q.{opt.query}.shown}",
+              "min": "{opt.min}",
+              "max": "{opt.max}",
+              "tone": "bad"
+            },
+            {
+              "element": "bar",
+              "when": "q.{opt.query}.is.plain",
+              "label": "{q.{opt.query}.name}",
+              "value": "q.{opt.query}.value",
+              "detail": "{q.{opt.query}.shown}",
+              "min": "{opt.min}",
+              "max": "{opt.max}"
+            }
+          ]
+        },
+        {
+          "element": "chart",
+          "when": {
+            "opt.style": "chart"
+          },
+          "label": "{q.{opt.query}.title}",
+          "series": [
+            {
+              "key": "query/value",
+              "label": "{series}",
+              "where": {
+                "name": "{opt.query}"
+              },
+              "each": "series"
+            }
+          ]
+        },
+        {
+          "element": "text",
+          "when": "q.{opt.query}.error",
+          "text": "{q.{opt.query}.error}",
+          "tone": "bad",
+          "size": "sm"
+        },
+        {
+          "element": "text",
+          "when": "q.{opt.query}.is.off",
+          "text": "This query is off",
+          "muted": true,
+          "size": "sm"
+        },
+        {
+          "element": "list",
+          "when": "q.{opt.query}.rows",
+          "rows": "q.{opt.query}.rows",
+          "item": {
+            "label": "{labels}",
+            "value": "{shown}",
+            "tone": "{state}",
+            "tones": {
+              "good": "good",
+              "plain": "neutral",
+              "warn": "warn",
+              "bad": "bad",
+              "failed": "bad",
+              "empty": "warn",
+              "off": "off"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "chart",
+      "label": "Chart",
+      "description": "Every query's values over the dashboard's time range, a line each, or one query's, as a viewer picks (a line per series)",
+      "size": [
+        6,
+        3
+      ],
+      "min": [
+        3,
+        2
+      ],
+      "options": [
+        {
+          "key": "type",
+          "label": "Draw as",
+          "options": [
+            [
+              "line",
+              "Lines"
+            ],
+            [
+              "area",
+              "Areas"
+            ],
+            [
+              "bar",
+              "Bars"
+            ]
+          ],
+          "default": "line"
+        }
+      ],
+      "choices": [
+        {
+          "key": "every",
+          "label": "Every query",
+          "type": "bool",
+          "default": true,
+          "show": "menu"
+        },
+        {
+          "key": "query",
+          "label": "Query",
+          "from": "history:query/name",
+          "show": "menu"
+        }
+      ],
+      "layout": [
+        {
+          "element": "chart",
+          "when": {
+            "opt.every": true
+          },
+          "type": "{opt.type}",
+          "series": [
+            {
+              "key": "query/value",
+              "label": "{series}",
+              "each": "series"
+            }
+          ]
+        },
+        {
+          "element": "chart",
+          "when": {
+            "opt.every": false
+          },
+          "type": "{opt.type}",
+          "series": [
+            {
+              "key": "query/value",
+              "label": "{series}",
+              "where": {
+                "name": "{opt.query}"
+              },
+              "each": "series"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "health",
+      "label": "Health",
+      "description": "Whether the source answers, when it last polled, how long each query takes, and what failed",
+      "size": [
+        5,
+        4
+      ],
+      "min": [
+        3,
+        2
+      ],
+      "options": [
+        {
+          "key": "chart",
+          "label": "Chart",
+          "options": [
+            [
+              "queries",
+              "How long each query takes"
+            ],
+            [
+              "poll",
+              "How long the whole poll takes"
+            ],
+            [
+              "none",
+              "None"
+            ]
+          ],
+          "default": "queries"
+        }
+      ],
+      "layout": [
+        {
+          "element": "indicator",
+          "value": "connected",
+          "map": {
+            "true": "Connected",
+            "false": "Not connected"
+          }
+        },
+        {
+          "element": "text",
+          "text": "{error}",
+          "tone": "bad",
+          "size": "sm",
+          "when": "error"
+        },
+        {
+          "element": "text",
+          "text": "{problem}",
+          "tone": "warn",
+          "size": "sm",
+          "when": "problem"
+        },
+        {
+          "element": "table",
+          "rows": "queries",
+          "empty": "No queries yet",
+          "columns": [
+            {
+              "key": "name",
+              "label": "Query"
+            },
+            {
+              "key": "state",
+              "label": "State",
+              "type": "badge",
+              "map": {
+                "good": "OK",
+                "plain": "OK",
+                "warn": "Warning",
+                "bad": "Critical",
+                "failed": "Failed",
+                "empty": "No data",
+                "off": "Off"
+              },
+              "tones": {
+                "good": "good",
+                "plain": "neutral",
+                "warn": "warn",
+                "bad": "bad",
+                "failed": "bad",
+                "empty": "warn",
+                "off": "off"
+              }
+            },
+            {
+              "key": "n",
+              "label": "Series",
+              "align": "right"
+            },
+            {
+              "key": "ms",
+              "label": "ms",
+              "align": "right"
+            },
+            {
+              "key": "error",
+              "label": "Error"
+            }
+          ]
+        },
+        {
+          "element": "chart",
+          "when": {
+            "opt.chart": "queries"
+          },
+          "unit": "ms",
+          "min": 0,
+          "height": 110,
+          "series": [
+            {
+              "key": "query/ms",
+              "each": "name",
+              "label": "{name}"
+            }
+          ]
+        },
+        {
+          "element": "chart",
+          "when": {
+            "opt.chart": "poll"
+          },
+          "unit": "ms",
+          "min": 0,
+          "height": 110,
+          "series": [
+            {
+              "key": "ms",
+              "label": "Whole poll"
+            }
+          ]
+        },
+        {
+          "element": "text",
+          "text": "Polled {time|time} · {count} queries in {ms} ms · {failing} failing",
+          "muted": true,
+          "size": "sm",
+          "when": "time"
+        }
+      ]
+    }
   ]
 }

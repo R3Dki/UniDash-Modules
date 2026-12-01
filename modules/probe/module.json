@@ -1,29 +1,204 @@
 {
+  "api": 1,
   "name": "Probe",
-  "version": "1.0.0",
-  "description": "Synthetic checks on a schedule: HTTP with its timing phases, several HTTP requests in a row, TCP, ping, DNS and certificate expiry. Every run is saved, so charts, alerts and SLOs can use up, duration and days left. Install it on several agents to check the same things from several places.",
+  "version": "2.0.0",
+  "description": "Synthetic checks on a schedule: HTTP with its timing phases, several HTTP requests in a row, TCP, ping, DNS and certificate expiry. Add and edit checks on its widget, which shows each one's state, latency, uptime and days left. Every run is saved, so charts, alerts and SLOs can use them. Install it on several agents to check the same things from several places.",
   "capabilities": ["network"],
-  "keep": 1000,
-  "size": [6, 4],
+  "keep": 1,
+  "size": [8, 6],
   "min": [3, 2],
   "settings": [
-    { "key": "checks", "label": "Checks", "lines": true,
-      "hint": "One per line as name: target, like site: https://example.com, nas: tcp nas.lan:445, gw: ping 192.168.1.1, mail: dns example.com MX @1.1.1.1 or shop: cert shop.example.com. Or a JSON list of checks with every option (docs/checks.md). Empty means nothing is checked" },
-    { "key": "secrets", "label": "Secrets", "lines": true, "secret": true,
+    { "key": "secrets", "label": "Secrets", "lines": true, "secret": true, "independent": true,
       "hint": "One per line as name=value, used as ${name} in the checks, for tokens and passwords. Empty means none" },
-    { "key": "every", "label": "Seconds between runs", "hint": "Default 60, for checks that don't set their own every" }
+    { "key": "every", "label": "Seconds between runs", "hint": "Default 60, for checks that don't set their own" },
+    { "key": "checks", "label": "Checks", "lines": true, "moved": "checks",
+      "hint": "The old list of checks: it moves into the checks on the widget by itself" }
   ],
-  "report": [
-    {"element": "row", "items": [{"element": "stat", "label": "Checks failing", "value": "down", "bad": 1}, {"element": "text", "text": "last: {check} {duration|3} s", "muted": true, "when": "check"}]},
-    {"element": "keyValue", "value": "checks", "when": "checks"},
-    {"element": "chart", "series": [{"key": "down", "label": "Checks failing"}], "min": 0, "type": "bar"},
-    {"element": "chart", "series": [{"key": "duration", "label": "Time, all checks"}, {"key": "ttfb", "label": "First byte"}], "unit": "s", "min": 0}
+  "actions": [
+    { "name": "run", "label": "Run now" },
+    { "name": "edit-checks", "label": "Edit checks", "hidden": true }
+  ],
+  "records": {
+    "checks": { "key": "id", "write": "edit-checks", "columns": {
+      "id": "text", "name": "text", "group": "text", "enabled": "bool", "every": "real", "timeout": "real",
+      "http": "json", "steps": "json", "tcp": "json", "ping": "json", "dns": "json", "cert": "json" } }
+  },
+  "forms": {
+    "check": {
+      "table": "checks", "title": "Check", "prefix": "c",
+      "new": { "enabled": true, "http": { "method": "GET" } },
+      "defs": {
+        "method": { "type": "select", "label": "Method", "options": ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"], "default": "GET" },
+        "headers": { "type": "map", "label": "Headers", "keyLabel": "header", "valueLabel": "value", "add": "Add a header",
+          "hint": "${name} puts in a secret from the module's Secrets setting" },
+        "body": { "type": "text", "label": "Body", "lines": 3, "mono": true, "placeholder": "what it sends; optional" },
+        "status": { "type": "text", "label": "Status codes that pass", "placeholder": "200-399", "hint": "Like 200, 200-299,301 or 2xx" },
+        "match": { "type": "text", "label": "The answer contains", "placeholder": "some text; optional" },
+        "regex": { "type": "text", "label": "The answer matches", "mono": true, "placeholder": "a regular expression; optional" },
+        "redirects": { "type": "number", "label": "Redirects to follow", "min": 0, "max": 50, "placeholder": "10", "hint": "0 takes a redirect as the answer itself" },
+        "insecure": { "type": "bool", "label": "Don't check the certificate" }
+      },
+      "fields": [
+        { "key": "name", "type": "text", "label": "Name", "required": true, "placeholder": "like site or nas",
+          "hint": "Letters, digits, _ and -. Rules reach it as checks.<name>" },
+        { "key": "group", "type": "text", "label": "Group", "placeholder": "like web or office; optional", "hint": "The widget lists checks by group, and viewers can show one group" },
+        { "key": "enabled", "type": "bool", "label": "On", "default": true },
+        { "type": "choice", "label": "What it checks", "variants": [
+          { "key": "http", "label": "A web page or API", "field": { "type": "group", "fields": [
+            { "key": "url", "type": "text", "label": "URL", "required": true, "placeholder": "https://example.com/health" },
+            { "key": "method", "type": "ref", "ref": "method" },
+            { "key": "headers", "type": "ref", "ref": "headers" },
+            { "key": "body", "type": "ref", "ref": "body", "show": { "method": ["POST", "PUT", "PATCH", "DELETE"] } },
+            { "key": "status", "type": "ref", "ref": "status" },
+            { "key": "match", "type": "ref", "ref": "match" },
+            { "key": "regex", "type": "ref", "ref": "regex" },
+            { "key": "redirects", "type": "ref", "ref": "redirects" },
+            { "key": "insecure", "type": "ref", "ref": "insecure" }
+          ] } },
+          { "key": "steps", "label": "Several requests in a row", "field": { "type": "group", "fields": [
+            { "key": "steps", "type": "list", "label": "Steps", "add": "Add a step", "max": 20, "required": true, "item": { "type": "group", "fields": [
+              { "key": "name", "type": "text", "label": "Name", "placeholder": "like sign in; optional" },
+              { "key": "url", "type": "text", "label": "URL", "required": true, "placeholder": "https://app.example.com/api/login",
+                "hint": "${name} puts in a value an earlier step took, or a secret" },
+              { "key": "method", "type": "ref", "ref": "method" },
+              { "key": "headers", "type": "ref", "ref": "headers" },
+              { "key": "body", "type": "ref", "ref": "body", "show": { "method": ["POST", "PUT", "PATCH", "DELETE"] } },
+              { "key": "status", "type": "ref", "ref": "status" },
+              { "key": "match", "type": "ref", "ref": "match" },
+              { "key": "regex", "type": "ref", "ref": "regex" },
+              { "key": "extract", "type": "map", "label": "Takes from the answer", "keyLabel": "name", "valueLabel": "where, like json:data.token",
+                "add": "Add a value", "hint": "json:path, regex:expression or header:Name, for later steps as ${name}" }
+            ] } },
+            { "key": "redirects", "type": "ref", "ref": "redirects" },
+            { "key": "insecure", "type": "ref", "ref": "insecure" }
+          ] } },
+          { "key": "tcp", "label": "A TCP port", "field": { "type": "group", "fields": [
+            { "key": "host", "type": "text", "label": "Host and port", "required": true, "placeholder": "nas.lan:445" },
+            { "key": "send", "type": "text", "label": "Sends once connected", "lines": 2, "mono": true, "placeholder": "like PING; optional" },
+            { "key": "expect", "type": "text", "label": "The answer contains", "placeholder": "like PONG; optional" }
+          ] } },
+          { "key": "ping", "label": "Ping", "field": { "type": "group", "fields": [
+            { "key": "host", "type": "text", "label": "Host", "required": true, "placeholder": "192.168.1.1" },
+            { "key": "count", "type": "number", "label": "Pings", "min": 1, "max": 20, "placeholder": "3" },
+            { "key": "port", "type": "number", "label": "Port it tries without ICMP", "min": 1, "max": 65535, "placeholder": "80",
+              "hint": "Where this machine allows no ping, it connects to this TCP port instead" }
+          ] } },
+          { "key": "dns", "label": "A DNS name", "field": { "type": "group", "fields": [
+            { "key": "host", "type": "text", "label": "Name to look up", "required": true, "placeholder": "example.com" },
+            { "key": "record", "type": "select", "label": "Record", "options": ["A", "AAAA", "CNAME", "MX", "TXT", "NS", "SRV"], "default": "A" },
+            { "key": "server", "type": "text", "label": "Asks", "placeholder": "like 1.1.1.1; empty for the machine's own" },
+            { "key": "answers", "type": "list", "label": "Answers it must have", "item": { "type": "text", "placeholder": "like mail.example.com" }, "add": "Add an answer" }
+          ] } },
+          { "key": "cert", "label": "A certificate's expiry", "field": { "type": "group", "fields": [
+            { "key": "host", "type": "text", "label": "Host", "required": true, "placeholder": "shop.example.com, or mail.example.com:993" },
+            { "key": "days", "type": "number", "label": "Fails with fewer days left than", "min": 0, "placeholder": "7" },
+            { "key": "insecure", "type": "bool", "label": "Only checks the dates", "hint": "Not who signed it, nor the name" }
+          ] } }
+        ] },
+        { "key": "every", "type": "number", "label": "Seconds between runs", "min": 1, "placeholder": "the module's, 60 by default" },
+        { "key": "timeout", "type": "number", "label": "Seconds a run may take", "min": 1, "max": 120, "placeholder": "10" }
+      ]
+    }
+  },
+  "options": [
+    { "key": "style", "label": "Checks as", "options": [["table", "A table"], ["short", "A short table"], ["list", "A list"], ["none", "Not shown"]], "default": "table" },
+    { "key": "show", "label": "Show", "multiple": true,
+      "options": [["latency", "Latency of every check"], ["uptime", "Uptime of every check"], ["grid", "Uptime of one check, as a grid"], ["phases", "HTTP phases of one check"], ["certs", "Certificates"]],
+      "default": ["latency", "uptime"] },
+    { "key": "edit", "label": "Buttons to add, edit and delete checks", "type": "bool", "default": true, "hint": "For viewers who may edit them" }
+  ],
+  "choices": [
+    { "key": "state", "label": "Checks", "options": [["", "All checks"], ["down", "Down"], ["broken", "Can't run"], ["up", "Up"], ["waiting", "Waiting"], ["off", "Off"]], "default": "" },
+    { "key": "group", "label": "Group", "from": "list", "value": "group", "options": [["", "All groups"]], "default": "" },
+    { "key": "check", "label": "Check", "show": "menu", "from": "list", "value": "name", "text": "{name}" }
+  ],
+  "layout": [
+    { "element": "col", "when": { "agent": null }, "items": [
+      { "element": "text", "text": "{problem}", "tone": "bad", "when": "problem" },
+      { "element": "row", "items": [
+        { "element": "indicator", "value": "down", "tones": { "0": "good", "*": "bad" }, "label": "{passing} of {total} up", "when": "list.0" },
+        { "element": "text", "text": "{down} failing", "tone": "bad", "when": { "down": { "not": 0 } } },
+        { "element": "button", "label": "Run all", "action": "run", "icon": "play", "small": true, "when": "list.0" },
+        { "element": "button", "label": "New check", "form": "check", "icon": "plus", "small": true, "when": "opt.edit" }
+      ] },
+      { "element": "empty", "text": "No checks yet: add one with New check", "when": { "total": 0 } },
+      { "element": "table", "rows": "list", "where": { "state": "{opt.state}", "group": "{opt.group}" }, "empty": "None", "when": { "opt.style": "table" }, "columns": [
+        { "key": "state", "label": "", "type": "badge",
+          "map": { "up": "Up", "down": "Down", "waiting": "Waiting", "off": "Off", "broken": "Can't run" },
+          "tones": { "up": "good", "down": "bad", "broken": "bad", "waiting": "neutral", "off": "off" } },
+        { "key": "name", "label": "Check" },
+        { "key": "group", "label": "Group" },
+        { "key": "target", "label": "Target", "link": "{target}" },
+        { "key": "took", "label": "Latency" },
+        { "key": "days", "label": "Certificate", "unit": "days" },
+        { "key": "since", "label": "Since", "type": "time" },
+        { "key": "last_error", "label": "Last error" },
+        { "key": "failed_at", "label": "Failed", "type": "time" },
+        { "label": "", "buttons": [
+          { "label": "Run now", "action": "run", "args": { "check": "{name}" }, "icon": "play", "small": true, "when": { "state": ["up", "down", "waiting"] } }
+        ] },
+        { "label": "", "menu": true, "buttons": [
+          { "label": "Edit", "form": "check", "key": "{id}", "icon": "pencil", "when": { "opt.edit": true } },
+          { "label": "Duplicate", "form": "check", "copy": "{id}", "values": { "name": "{name}-copy" }, "icon": "copy", "when": { "opt.edit": true } },
+          { "label": "Delete", "remove": "checks", "key": "{id}", "confirm": "Delete {name}?", "icon": "trash", "tone": "bad", "when": { "opt.edit": true } }
+        ] }
+      ] },
+      { "element": "table", "rows": "list", "where": { "state": "{opt.state}", "group": "{opt.group}" }, "empty": "None", "when": { "opt.style": "short" }, "columns": [
+        { "key": "state", "label": "", "type": "badge",
+          "map": { "up": "Up", "down": "Down", "waiting": "Waiting", "off": "Off", "broken": "Can't run" },
+          "tones": { "up": "good", "down": "bad", "broken": "bad", "waiting": "neutral", "off": "off" } },
+        { "key": "name", "label": "Check" },
+        { "key": "took", "label": "Latency" },
+        { "key": "error", "label": "Error" },
+        { "label": "", "buttons": [
+          { "label": "Run now", "action": "run", "args": { "check": "{name}" }, "icon": "play", "small": true, "when": { "state": ["up", "down", "waiting"] } }
+        ] }
+      ] },
+      { "element": "list", "rows": "list", "where": { "state": "{opt.state}", "group": "{opt.group}" }, "empty": "None", "when": { "opt.style": "list" },
+        "item": { "label": "{name}", "sub": "{error}", "value": "{took}", "tone": "{state}",
+          "tones": { "up": "good", "down": "bad", "broken": "bad", "waiting": "neutral", "off": "off" } } },
+      { "element": "col", "when": { "opt.show": "latency" }, "items": [
+        { "element": "text", "text": "Latency", "size": "sm", "muted": true },
+        { "element": "chart", "series": [{ "key": "duration", "each": "check", "label": "{check}" }], "unit": "s", "min": 0, "when": "list.0" }
+      ] },
+      { "element": "col", "when": { "opt.show": "uptime" }, "items": [
+        { "element": "text", "text": "Uptime, the share of runs that passed (Mean is over the time range)", "size": "sm", "muted": true },
+        { "element": "chart", "series": [{ "key": "uptime", "each": "check", "label": "{check}" }], "unit": "%", "min": 0, "max": 100, "curve": "step", "legend": "table", "when": "list.0" }
+      ] },
+      { "element": "col", "when": { "opt.show": "grid" }, "items": [
+        { "element": "text", "text": "Uptime of {opt.check}", "size": "sm", "muted": true },
+        { "element": "statusHistory", "value": "uptime", "where": { "check": "{opt.check}" }, "label": "{opt.check}", "unit": "%", "warn": 99.9, "bad": 99, "when": "list.0" }
+      ] },
+      { "element": "col", "when": { "opt.show": "phases" }, "items": [
+        { "element": "text", "text": "HTTP phases of {opt.check}", "size": "sm", "muted": true },
+        { "element": "chart", "unit": "s", "min": 0, "when": "list.0", "series": [
+          { "key": "dns", "where": { "check": "{opt.check}" }, "label": "DNS" },
+          { "key": "connect", "where": { "check": "{opt.check}" }, "label": "Connect" },
+          { "key": "tls", "where": { "check": "{opt.check}" }, "label": "TLS" },
+          { "key": "ttfb", "where": { "check": "{opt.check}" }, "label": "First byte" },
+          { "key": "duration", "where": { "check": "{opt.check}" }, "label": "All" }
+        ] }
+      ] },
+      { "element": "col", "when": { "opt.show": "certs" }, "items": [
+        { "element": "text", "text": "Certificates", "size": "sm", "muted": true },
+        { "element": "list", "rows": "certs", "empty": "No certificates checked yet",
+          "item": { "label": "{name}", "sub": "{target}", "value": "{days} days left", "tone": "{days}", "tones": { "-100000-6": "bad", "7-20": "warn", "*": "good" } } }
+      ] }
+    ] },
+    { "element": "table", "rows": "*", "unique": "agent", "when": "agent", "columns": [
+      { "key": "agent", "label": "Machine" },
+      { "key": "down", "label": "", "type": "badge", "map": { "0": "All up", "*": "Failing" }, "tones": { "0": "good", "*": "bad" } },
+      { "key": "passing", "label": "Up" },
+      { "key": "total", "label": "Checks" },
+      { "key": "problem", "label": "Problem" }
+    ] }
   ],
   "history": { "key": ["check"] },
   "table": {
     "check": "text",
     "type": "text",
     "up": "int",
+    "uptime": "real",
     "duration": "real",
     "dns": "real",
     "connect": "real",

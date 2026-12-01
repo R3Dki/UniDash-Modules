@@ -1,0 +1,7 @@
+2026-11-29 10:00:00 INFO app started on port 8080
+2026-11-29 10:00:05 WARN slow request: GET /report took 2.5s
+2026-11-29 10:00:07 ERROR request failed
+java.lang.IllegalStateException: no connection
+    at app.Db.query(Db.java:42)
+    at app.Report.run(Report.java:17)
+2026-11-29 10:00:09 INFO back to normal

@@ -1,0 +1,29 @@
+{
+  "cases": [
+    { "name": "moves the old Checks setting into its checks", "for": "8s",
+      "settings": { "checks": "closed: tcp 127.0.0.1:1\nsite: http://127.0.0.1:1/" },
+      "expect": { "records": { "checks": 2 }, "deleted": ["checks"], "values": { "check": "closed", "up": 0, "uptime": 0, "total": 2 },
+        "fields": ["list.1.name", "list.0.last_error"] } },
+    { "name": "runs the checks in its records", "for": "8s",
+      "records": { "checks": [{ "id": "c1", "name": "closed", "group": "lan", "enabled": true, "tcp": { "host": "127.0.0.1:1" } },
+        { "id": "c2", "name": "web", "group": "lan", "http": { "url": "http://127.0.0.1:1/", "status": "2xx" } }] },
+      "expect": { "values": { "list.0.state": "down", "list.1.group": "lan", "list.1.name": "web" },
+        "match": { "error": "refused", "list.0.took": "^[0-9]+ ms$" } } },
+    { "name": "says why a check can't run, and leaves an off one alone", "for": "6s",
+      "records": { "checks": [{ "id": "c1", "name": "bad", "tcp": { "host": "nas.lan" } },
+        { "id": "c2", "name": "nothing" }, { "id": "c3", "name": "resting", "enabled": false, "ping": { "host": "127.0.0.1" } }] },
+      "expect": { "values": { "list.0.state": "broken", "list.1.state": "broken", "list.2.state": "off", "down": 0 },
+        "match": { "list.0.error": "host must be host:port", "list.1.error": "pick a kind" } } },
+    { "name": "keeps a setting it can't read, and says so", "for": "6s",
+      "settings": { "checks": "this is not a check" },
+      "expect": { "records": { "checks": 0 }, "match": { "problem": "stays as it was.*line 1" } } },
+    { "name": "Run now runs a check and says how it came out", "for": "10s",
+      "records": { "checks": [{ "id": "c1", "name": "closed", "every": 3600, "tcp": { "host": "127.0.0.1:1" } }] },
+      "action": "run", "args": { "check": "closed" },
+      "expect": { "output": "^closed is down: .*refused" } },
+    { "name": "Run now says when there's no such check", "for": "6s",
+      "records": { "checks": [{ "id": "c1", "name": "closed", "tcp": { "host": "127.0.0.1:1" } }] },
+      "action": "run", "args": { "check": "nope" },
+      "expect": { "error": "no check called \"nope\"" } }
+  ]
+}

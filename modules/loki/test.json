@@ -1,0 +1,8 @@
+{
+  "cases": [
+    { "name": "takes the test push, with the key", "settings": { "listen": "127.0.0.1:13100", "key": "s3cret" }, "action": "test", "for": "8s",
+      "expect": { "values": { "labels.service_name": "unidash", "labels.job": "unidash-test" }, "match": { "line": "test line" } } },
+    { "name": "says when it can't listen", "settings": { "listen": "nowhere" }, "for": "5s",
+      "expect": { "error": "receive loki" } }
+  ]
+}

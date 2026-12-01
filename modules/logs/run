@@ -1,15 +1,16 @@
 #!/bin/sh
-# Streams the systemd journal, one JSON line per entry. With a state folder (on agents run by
-# systemd, and on the server) it saves where it stopped when it's stopped, and carries on from
-# there, so a restart neither repeats nor misses entries.
-set -eu
-lines=${SETTING_LINES:-100}
-case $lines in '' | *[!0-9]*) lines=100 ;; esac
-set -- --follow --output=json --output-fields=MESSAGE,PRIORITY,SYSLOG_IDENTIFIER,_SYSTEMD_UNIT,_PID
-if [ -n "${UNIDASH_STATE:-}" ]; then
-	set -- "$@" --cursor-file="$UNIDASH_STATE/cursor"
-	[ -s "$UNIDASH_STATE/cursor" ] || set -- "$@" --lines="$lines"
-else
-	set -- "$@" --lines="$lines"
+# Runs the collector built for this machine (see build.sh). It follows the systemd journal with journalctl and prints
+# one JSON line per entry, carrying on from the last one it printed after a restart.
+case $0 in */*) dir=${0%/*} ;; *) dir=. ;; esac
+case $(uname -m) in
+x86_64 | amd64) arch=amd64 ;;
+aarch64 | arm64) arch=arm64 ;;
+armv6l | armv7l | armv8l) arch=arm ;;
+*) arch=none ;;
+esac
+bin=$dir/bin/linux-$arch
+if [ ! -x "$bin" ]; then
+	echo "logs: no collector for this machine ($(uname -m)); bin/ has linux-amd64, linux-arm64 and linux-arm" >&2
+	exit 1
 fi
-exec journalctl "$@" ${SETTING_UNIT:+--unit="$SETTING_UNIT"}
+exec "$bin" "$@"

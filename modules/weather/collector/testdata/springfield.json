@@ -1,0 +1,58 @@
+{
+ "results": [
+  {
+   "name": "Springfield",
+   "latitude": 37.21533,
+   "longitude": -93.29824,
+   "country": "United States",
+   "country_code": "US",
+   "admin1": "Missouri",
+   "admin2": "Greene"
+  },
+  {
+   "name": "Springfield",
+   "latitude": 39.80172,
+   "longitude": -89.64371,
+   "country": "United States",
+   "country_code": "US",
+   "admin1": "Illinois",
+   "admin2": "Sangamon"
+  },
+  {
+   "name": "Springfield",
+   "latitude": 42.10148,
+   "longitude": -72.58981,
+   "country": "United States",
+   "country_code": "US",
+   "admin1": "Massachusetts",
+   "admin2": "Hampden"
+  },
+  {
+   "name": "Springfield",
+   "latitude": 39.92423,
+   "longitude": -83.80882,
+   "country": "United States",
+   "country_code": "US",
+   "admin1": "Ohio",
+   "admin2": "Clark"
+  },
+  {
+   "name": "Springfield",
+   "latitude": 36.50921,
+   "longitude": -86.885,
+   "country": "United States",
+   "country_code": "US",
+   "admin1": "Tennessee",
+   "admin2": "Robertson"
+  },
+  {
+   "name": "Springfield",
+   "latitude": 37.68534,
+   "longitude": -85.22218,
+   "country": "United States",
+   "country_code": "US",
+   "admin1": "Kentucky",
+   "admin2": "Washington"
+  }
+ ]
+}

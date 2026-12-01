@@ -1,0 +1,164 @@
+{
+  "cases": [
+    {
+      "name": "no queries yet: not polling anything, with nothing to list",
+      "settings": {
+        "url": "http://127.0.0.1:9"
+      },
+      "expect": {
+        "fields": [
+          "results",
+          "queries",
+          "q"
+        ],
+        "values": {
+          "connected": true,
+          "count": 0,
+          "failing": 0
+        }
+      }
+    },
+    {
+      "name": "moves the old queries setting into its records, once",
+      "settings": {
+        "url": "http://127.0.0.1:9",
+        "queries": "cpu: 1 - avg(rate(node_cpu_seconds_total{mode=\"idle\"}[5m]))\n# up: up\nmem.free: node_memory_MemAvailable_bytes\nno name here"
+      },
+      "expect": {
+        "records": {
+          "queries": 4
+        },
+        "deleted": [
+          "queries"
+        ],
+        "values": {
+          "count": 3,
+          "off": 1,
+          "q.mem_free.state": "failed",
+          "q.up.state": "off",
+          "q.query4.name": "query4"
+        }
+      }
+    },
+    {
+      "name": "polls the queries in its records, and says why one failed",
+      "settings": {
+        "url": "http://127.0.0.1:9"
+      },
+      "records": {
+        "queries": [
+          {
+            "id": "q1",
+            "name": "cpu",
+            "query": "up",
+            "enabled": true,
+            "warn": 80,
+            "bad": 95
+          },
+          {
+            "id": "q2",
+            "name": "off",
+            "query": "up",
+            "enabled": false
+          }
+        ]
+      },
+      "expect": {
+        "records": {
+          "queries": 2
+        },
+        "values": {
+          "q.cpu.state": "failed",
+          "q.off.state": "off",
+          "failing": 1,
+          "connected": false,
+          "results.0.name": "cpu",
+          "results.0.state": "failed"
+        },
+        "match": {
+          "q.cpu.error": "refused"
+        }
+      }
+    },
+    {
+      "name": "without a URL it says so",
+      "settings": {
+        "url": "localhost:9090"
+      },
+      "records": {
+        "queries": [
+          {
+            "id": "q1",
+            "name": "cpu",
+            "query": "up"
+          }
+        ]
+      },
+      "expect": {
+        "values": {
+          "error": "set the URL, like http://localhost:9090",
+          "connected": false
+        }
+      }
+    },
+    {
+      "name": "a bad interval stops it",
+      "settings": {
+        "url": "http://127.0.0.1:9",
+        "interval": "soon"
+      },
+      "expect": {
+        "error": "whole number"
+      }
+    },
+    {
+      "name": "the query action needs a query",
+      "settings": {
+        "url": "http://127.0.0.1:9"
+      },
+      "action": "query",
+      "args": {},
+      "expect": {
+        "error": "give a PromQL query in q"
+      }
+    },
+    {
+      "name": "the query action checks the range",
+      "settings": {
+        "url": "http://127.0.0.1:9"
+      },
+      "action": "query",
+      "args": {
+        "q": "up",
+        "from": "200",
+        "to": "100"
+      },
+      "expect": {
+        "error": "from must be before to"
+      }
+    },
+    {
+      "name": "the query action says why the server didn't answer",
+      "settings": {
+        "url": "http://127.0.0.1:9"
+      },
+      "action": "query",
+      "args": {
+        "q": "up"
+      },
+      "expect": {
+        "error": "refused"
+      }
+    },
+    {
+      "name": "edit-queries only says who may edit them",
+      "settings": {
+        "url": "http://127.0.0.1:9"
+      },
+      "action": "edit-queries",
+      "expect": {
+        "output": "Edit them in the widget"
+      }
+    }
+  ]
+}

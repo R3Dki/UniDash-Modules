@@ -1,36 +1,1431 @@
 {
+  "api": 1,
   "name": "Weather",
-  "version": "1.0.0",
-  "description": "Current weather and a 5-day forecast from Open-Meteo. No account or API key needed.",
-  "capabilities": ["network"],
-  "requires": ["curl"],
-  "interval": 900,
-  "size": [4, 3],
-  "settings": [
-    { "key": "city", "label": "City", "hint": "Or leave it empty and fill in latitude and longitude" },
-    { "key": "lat", "label": "Latitude", "hint": "Like 52.52" },
-    { "key": "lon", "label": "Longitude", "hint": "Like 13.41" },
-    { "key": "units", "label": "Units", "hint": "celsius (default) or fahrenheit" }
+  "version": "2.1.0",
+  "description": "The weather now, the coming hours and the coming days for your places, every 15 minutes, with their history: from Open-Meteo or MET Norway (yr.no), free and without an account, or from OpenWeatherMap, WeatherAPI.com or Pirate Weather with an API key. Add places by searching for them, by their latitude and longitude, or where your browser is.",
+  "capabilities": [
+    "network"
   ],
-  "table": {
-    "place": "text",
-    "forecast.current.temperature_2m": "real",
-    "forecast.current.apparent_temperature": "real",
-    "forecast.current.relative_humidity_2m": "real",
-    "forecast.current.wind_speed_10m": "real",
-    "forecast.current.weather_code": "int",
-    "forecast.current.is_day": "int",
-    "forecast.current_units.temperature_2m": "text"
+  "interval": 300,
+  "keep": 1,
+  "size": [
+    4,
+    5
+  ],
+  "settings": [
+    {
+      "key": "source",
+      "label": "Source",
+      "options": [
+        "Open-Meteo",
+        "MET Norway (yr.no)",
+        "OpenWeatherMap",
+        "WeatherAPI.com",
+        "Pirate Weather"
+      ],
+      "hint": "Where the forecasts come from. Open-Meteo (the default) and MET Norway are free and need no key; the others need an API key"
+    },
+    {
+      "key": "key",
+      "label": "API key",
+      "secret": true,
+      "independent": true,
+      "hint": "For OpenWeatherMap (with its One Call API 3.0 subscription), WeatherAPI.com or Pirate Weather. Empty for Open-Meteo and MET Norway"
+    },
+    {
+      "key": "city",
+      "label": "City (moved)",
+      "moved": "places",
+      "hint": "The place before places: it moves into the first place by itself"
+    },
+    {
+      "key": "lat",
+      "label": "Latitude (moved)",
+      "moved": "places",
+      "hint": "The place before places: it moves into the first place by itself"
+    },
+    {
+      "key": "lon",
+      "label": "Longitude (moved)",
+      "moved": "places",
+      "hint": "The place before places: it moves into the first place by itself"
+    },
+    {
+      "key": "units",
+      "label": "Units",
+      "hint": "celsius (the default) or fahrenheit, which also gives rain and snow in inches"
+    },
+    {
+      "key": "wind",
+      "label": "Wind speed in",
+      "options": [
+        "km/h",
+        "m/s",
+        "mph",
+        "knots"
+      ],
+      "hint": "Default km/h"
+    },
+    {
+      "key": "every",
+      "label": "Minutes between updates",
+      "hint": "Default 15, at least 5"
+    },
+    {
+      "key": "hours",
+      "label": "Hours ahead",
+      "hint": "How many coming hours the widgets show. Default 24, up to 384"
+    },
+    {
+      "key": "days",
+      "label": "Days ahead",
+      "hint": "How many coming days the widgets show. Default 7, up to 16"
+    },
+    {
+      "key": "map",
+      "label": "Weather map",
+      "options": [
+        "off",
+        "region",
+        "world"
+      ],
+      "hint": "The grid the Weather map widget draws, from Open-Meteo whatever the source: region is the area around the first place, world the whole world. Off (the default) asks for nothing; the README says what each costs of Open-Meteo's free calls"
+    },
+    {
+      "key": "map_points",
+      "label": "Map grid points",
+      "hint": "About how many points the map's grid has. Default 60 for a region and 500 for the world, up to 1000; each costs up to 2 of Open-Meteo's 10,000 free calls a day for every update"
+    },
+    {
+      "key": "map_every",
+      "label": "Hours between map updates",
+      "hint": "Default 1 for a region and 6 for the world (the global models update every 6 hours), up to 24. The map has the coming 12 hours, so it stays current in between"
+    }
+  ],
+  "actions": [
+    {
+      "name": "edit-places",
+      "label": "Edit places",
+      "hidden": true
+    },
+    {
+      "name": "geocode",
+      "label": "Find a place",
+      "hidden": true,
+      "returns": "json",
+      "cache": 3600
+    }
+  ],
+  "records": {
+    "places": {
+      "key": "id",
+      "write": "edit-places",
+      "columns": {
+        "id": "text",
+        "name": "text",
+        "place": "json"
+      }
+    }
   },
-  "report": [
-    { "element": "stat", "value": "forecast.current.temperature_2m", "digits": 0, "unit": "{forecast.current_units.temperature_2m}", "size": "lg",
-      "sub": "feels {forecast.current.apparent_temperature|0}° · wind {forecast.current.wind_speed_10m|0} km/h · {forecast.current.relative_humidity_2m}%" },
-    { "element": "text", "value": "forecast.current.weather_code", "map": { "0": "Clear", "1-2": "Partly cloudy", "3": "Overcast", "4-48": "Fog", "49-57": "Drizzle", "58-67": "Rain", "68-77": "Snow", "78-82": "Showers", "83-86": "Snow showers", "*": "Thunderstorm" }, "size": "sm", "when": "forecast.current" },
-    { "element": "text", "text": "{place}", "muted": true, "size": "sm", "when": "place" },
-    { "element": "table", "when": "forecast.daily", "columns": [
-      { "label": "Day", "value": "forecast.daily.time", "format": "day" },
-      { "label": "Sky", "value": "forecast.daily.weather_code", "map": { "0": "Clear", "1-2": "Partly cloudy", "3": "Overcast", "4-48": "Fog", "49-57": "Drizzle", "58-67": "Rain", "68-77": "Snow", "78-82": "Showers", "83-86": "Snow showers", "*": "Thunderstorm" } },
-      { "label": "High", "value": "forecast.daily.temperature_2m_max", "format": "0", "unit": "°" },
-      { "label": "Low", "value": "forecast.daily.temperature_2m_min", "format": "0", "unit": "°" }] }
+  "forms": {
+    "place": {
+      "table": "places",
+      "title": "Place",
+      "prefix": "p",
+      "fields": [
+        {
+          "key": "name",
+          "type": "text",
+          "label": "Name",
+          "placeholder": "like Home or Cabin",
+          "hint": "What the widgets call it. Empty: the name of the place found, or its coordinates"
+        },
+        {
+          "key": "place",
+          "type": "place",
+          "label": "Where",
+          "required": true,
+          "search": "geocode"
+        }
+      ]
+    }
+  },
+  "tables": {
+    "now": {
+      "from": "now",
+      "columns": {
+        "id": "text",
+        "place": "text",
+        "temp": "real",
+        "feels": "real",
+        "humidity": "real",
+        "dew": "real",
+        "wind": "real",
+        "gusts": "real",
+        "windDir": "real",
+        "pressure": "real",
+        "precip": "real",
+        "clouds": "real",
+        "uv": "real",
+        "code": "int",
+        "isDay": "bool"
+      }
+    }
+  },
+  "history": {
+    "key": [
+      "now/id"
+    ]
+  },
+  "widgets": [
+    {
+      "name": "weather",
+      "label": "Weather",
+      "description": "The weather now, what it feels like, wind and humidity, and the coming days; Edit picks the parts, and can add the coming hours.",
+      "size": [
+        4,
+        5
+      ],
+      "min": [
+        3,
+        3
+      ],
+      "options": [
+        {
+          "key": "place",
+          "label": "Place",
+          "from": "places",
+          "value": "id",
+          "text": "{name}",
+          "hint": "The place it starts with; viewers can pick another at its top"
+        },
+        {
+          "key": "parts",
+          "label": "Show",
+          "multiple": true,
+          "default": [
+            "now",
+            "details",
+            "days"
+          ],
+          "options": [
+            [
+              "now",
+              "The weather now"
+            ],
+            [
+              "details",
+              "Feels like, wind and humidity"
+            ],
+            [
+              "hours",
+              "The coming hours"
+            ],
+            [
+              "days",
+              "The coming days"
+            ]
+          ]
+        }
+      ],
+      "choices": [
+        {
+          "key": "place",
+          "label": "Place",
+          "from": "places",
+          "value": "id",
+          "text": "{name}"
+        }
+      ],
+      "layout": [
+        {
+          "element": "text",
+          "text": "{note}",
+          "tone": "warn",
+          "size": "sm",
+          "when": "note"
+        },
+        {
+          "element": "button",
+          "label": "New place",
+          "form": "place",
+          "icon": "plus",
+          "small": true,
+          "when": "note"
+        },
+        {
+          "element": "text",
+          "text": "Showing the forecast from {at.{opt.place}.age|duration} ago: {at.{opt.place}.error}",
+          "tone": "warn",
+          "size": "sm",
+          "when": "at.{opt.place}.stale"
+        },
+        {
+          "element": "text",
+          "text": "{at.{opt.place}.error}",
+          "tone": "bad",
+          "size": "sm",
+          "when": "at.{opt.place}.failed"
+        },
+        {
+          "element": "row",
+          "when": {
+            "opt.parts": "now"
+          },
+          "items": [
+            {
+              "element": "text",
+              "text": "{at.{opt.place}.symbol}",
+              "size": "xl",
+              "when": "at.{opt.place}.symbol"
+            },
+            {
+              "element": "stat",
+              "value": "at.{opt.place}.temp",
+              "unit": "{unit}",
+              "digits": 0,
+              "sub": "{at.{opt.place}.sky}"
+            }
+          ]
+        },
+        {
+          "element": "text",
+          "size": "sm",
+          "when": {
+            "opt.parts": "details"
+          },
+          "text": "Feels like {at.{opt.place}.feels|0}° · wind {at.{opt.place}.wind|0} {windUnit} from {at.{opt.place}.windFrom} · humidity {at.{opt.place}.humidity|0}%"
+        },
+        {
+          "element": "chart",
+          "when": {
+            "opt.parts": "hours"
+          },
+          "rows": "at.{opt.place}.hours",
+          "x": "time",
+          "unit": "{unit}",
+          "curve": "smooth",
+          "label": "The coming hours",
+          "series": [
+            {
+              "key": "temp",
+              "label": "Temperature"
+            }
+          ]
+        },
+        {
+          "element": "table",
+          "when": {
+            "opt.parts": "days"
+          },
+          "rows": "at.{opt.place}.days",
+          "columns": [
+            {
+              "key": "symbol",
+              "label": " "
+            },
+            {
+              "key": "day",
+              "label": "Day"
+            },
+            {
+              "key": "sky",
+              "label": "Sky"
+            },
+            {
+              "key": "high",
+              "label": "High",
+              "format": "0",
+              "unit": "°"
+            },
+            {
+              "key": "low",
+              "label": "Low",
+              "format": "0",
+              "unit": "°"
+            },
+            {
+              "key": "chance",
+              "label": "Rain",
+              "format": "0",
+              "unit": "%"
+            }
+          ]
+        },
+        {
+          "element": "text",
+          "text": "{at.{opt.place}.place} · {source} · updated {at.{opt.place}.updated|time}",
+          "muted": true,
+          "size": "sm",
+          "when": "at.{opt.place}.updated"
+        }
+      ]
+    },
+    {
+      "name": "now",
+      "label": "Weather now",
+      "description": "The weather now, large, with the figures picked in Edit, and the temperature over the dashboard's time range if you like. Grows and shrinks with its card.",
+      "size": [
+        4,
+        3
+      ],
+      "min": [
+        2,
+        2
+      ],
+      "scale": "zoom",
+      "options": [
+        {
+          "key": "details",
+          "label": "Show",
+          "multiple": true,
+          "default": [
+            "feels",
+            "humidity",
+            "wind",
+            "highlow"
+          ],
+          "options": [
+            [
+              "feels",
+              "Feels like"
+            ],
+            [
+              "humidity",
+              "Humidity"
+            ],
+            [
+              "wind",
+              "Wind"
+            ],
+            [
+              "gusts",
+              "Gusts"
+            ],
+            [
+              "chance",
+              "Chance of rain"
+            ],
+            [
+              "precip",
+              "Rain and snow"
+            ],
+            [
+              "clouds",
+              "Cloud cover"
+            ],
+            [
+              "pressure",
+              "Pressure"
+            ],
+            [
+              "dew",
+              "Dew point"
+            ],
+            [
+              "uv",
+              "UV index"
+            ],
+            [
+              "highlow",
+              "Today's high and low"
+            ],
+            [
+              "sun",
+              "Sunrise and sunset"
+            ]
+          ]
+        },
+        {
+          "key": "trend",
+          "label": "The temperature over the time range",
+          "type": "bool",
+          "default": false
+        },
+        {
+          "key": "place",
+          "label": "Place",
+          "from": "places",
+          "value": "id",
+          "text": "{name}",
+          "hint": "The place it starts with; viewers can pick another at its top"
+        }
+      ],
+      "choices": [
+        {
+          "key": "place",
+          "label": "Place",
+          "from": "places",
+          "value": "id",
+          "text": "{name}"
+        }
+      ],
+      "layout": [
+        {
+          "element": "text",
+          "text": "{note}",
+          "tone": "warn",
+          "size": "sm",
+          "when": "note"
+        },
+        {
+          "element": "text",
+          "text": "Showing the forecast from {at.{opt.place}.age|duration} ago: {at.{opt.place}.error}",
+          "tone": "warn",
+          "size": "sm",
+          "when": "at.{opt.place}.stale"
+        },
+        {
+          "element": "text",
+          "text": "{at.{opt.place}.error}",
+          "tone": "bad",
+          "size": "sm",
+          "when": "at.{opt.place}.failed"
+        },
+        {
+          "element": "row",
+          "items": [
+            {
+              "element": "text",
+              "text": "{at.{opt.place}.symbol}",
+              "size": "xl",
+              "when": "at.{opt.place}.symbol"
+            },
+            {
+              "element": "stat",
+              "value": "at.{opt.place}.temp",
+              "unit": "{unit}",
+              "digits": 0,
+              "sub": "{at.{opt.place}.sky}"
+            }
+          ]
+        },
+        {
+          "element": "sparkline",
+          "value": "now/temp",
+          "where": {
+            "id": "{opt.place}"
+          },
+          "when": "opt.trend"
+        },
+        {
+          "element": "grid",
+          "n": 4,
+          "items": [
+            {
+              "element": "stat",
+              "label": "Feels like",
+              "value": "at.{opt.place}.feels",
+              "unit": "{unit}",
+              "digits": 0,
+              "size": "md",
+              "when": {
+                "opt.details": "feels"
+              }
+            },
+            {
+              "element": "stat",
+              "label": "Humidity",
+              "value": "at.{opt.place}.humidity",
+              "unit": "%",
+              "digits": 0,
+              "size": "md",
+              "when": {
+                "opt.details": "humidity"
+              }
+            },
+            {
+              "element": "stat",
+              "label": "Wind",
+              "value": "at.{opt.place}.wind",
+              "unit": "{windUnit}",
+              "digits": 0,
+              "size": "md",
+              "sub": "from {at.{opt.place}.windFrom}",
+              "when": {
+                "opt.details": "wind"
+              }
+            },
+            {
+              "element": "stat",
+              "label": "Gusts",
+              "value": "at.{opt.place}.gusts",
+              "unit": "{windUnit}",
+              "digits": 0,
+              "size": "md",
+              "when": {
+                "opt.details": "gusts"
+              }
+            },
+            {
+              "element": "stat",
+              "label": "Chance of rain",
+              "value": "at.{opt.place}.hours.0.chance",
+              "unit": "%",
+              "digits": 0,
+              "size": "md",
+              "when": {
+                "opt.details": "chance"
+              }
+            },
+            {
+              "element": "stat",
+              "label": "Rain and snow",
+              "value": "at.{opt.place}.precip",
+              "unit": "{rainUnit}",
+              "size": "md",
+              "when": {
+                "opt.details": "precip"
+              }
+            },
+            {
+              "element": "stat",
+              "label": "Cloud cover",
+              "value": "at.{opt.place}.clouds",
+              "unit": "%",
+              "digits": 0,
+              "size": "md",
+              "when": {
+                "opt.details": "clouds"
+              }
+            },
+            {
+              "element": "stat",
+              "label": "Pressure",
+              "value": "at.{opt.place}.pressure",
+              "unit": "hPa",
+              "digits": 0,
+              "size": "md",
+              "when": {
+                "opt.details": "pressure"
+              }
+            },
+            {
+              "element": "stat",
+              "label": "Dew point",
+              "value": "at.{opt.place}.dew",
+              "unit": "{unit}",
+              "digits": 0,
+              "size": "md",
+              "when": {
+                "opt.details": "dew"
+              }
+            },
+            {
+              "element": "stat",
+              "label": "UV index",
+              "value": "at.{opt.place}.uv",
+              "digits": 0,
+              "size": "md",
+              "when": {
+                "opt.details": "uv"
+              }
+            },
+            {
+              "element": "stat",
+              "label": "High today",
+              "value": "at.{opt.place}.days.0.high",
+              "unit": "°",
+              "digits": 0,
+              "size": "md",
+              "sub": "low {at.{opt.place}.days.0.low|0}°",
+              "when": {
+                "opt.details": "highlow"
+              }
+            },
+            {
+              "element": "col",
+              "when": {
+                "opt.details": "sun"
+              },
+              "items": [
+                {
+                  "element": "label",
+                  "text": "Sunrise and sunset"
+                },
+                {
+                  "element": "text",
+                  "text": "{at.{opt.place}.days.0.sunrise} – {at.{opt.place}.days.0.sunset}",
+                  "size": "md"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "element": "text",
+          "text": "{at.{opt.place}.place} · {source} · updated {at.{opt.place}.updated|time}",
+          "muted": true,
+          "size": "sm",
+          "when": "at.{opt.place}.updated"
+        }
+      ]
+    },
+    {
+      "name": "hours",
+      "label": "Coming hours",
+      "description": "The coming hours as charts or a table: temperature and what it feels like, the chance of rain, how much, and wind; Edit picks them.",
+      "size": [
+        6,
+        4
+      ],
+      "min": [
+        3,
+        2
+      ],
+      "options": [
+        {
+          "key": "style",
+          "label": "Style",
+          "options": [
+            [
+              "chart",
+              "Charts"
+            ],
+            [
+              "table",
+              "Table"
+            ]
+          ],
+          "default": "chart"
+        },
+        {
+          "key": "show",
+          "label": "Charts",
+          "multiple": true,
+          "default": [
+            "temp",
+            "chance"
+          ],
+          "options": [
+            [
+              "temp",
+              "Temperature"
+            ],
+            [
+              "chance",
+              "Chance of rain"
+            ],
+            [
+              "precip",
+              "Rain and snow"
+            ],
+            [
+              "wind",
+              "Wind"
+            ]
+          ]
+        },
+        {
+          "key": "feels",
+          "label": "Feels like, with the temperature",
+          "type": "bool",
+          "default": true
+        },
+        {
+          "key": "place",
+          "label": "Place",
+          "from": "places",
+          "value": "id",
+          "text": "{name}",
+          "hint": "The place it starts with; viewers can pick another at its top"
+        }
+      ],
+      "choices": [
+        {
+          "key": "place",
+          "label": "Place",
+          "from": "places",
+          "value": "id",
+          "text": "{name}"
+        }
+      ],
+      "layout": [
+        {
+          "element": "text",
+          "text": "{note}",
+          "tone": "warn",
+          "size": "sm",
+          "when": "note"
+        },
+        {
+          "element": "text",
+          "text": "Showing the forecast from {at.{opt.place}.age|duration} ago: {at.{opt.place}.error}",
+          "tone": "warn",
+          "size": "sm",
+          "when": "at.{opt.place}.stale"
+        },
+        {
+          "element": "text",
+          "text": "{at.{opt.place}.error}",
+          "tone": "bad",
+          "size": "sm",
+          "when": "at.{opt.place}.failed"
+        },
+        {
+          "element": "chart",
+          "when": {
+            "opt.style": "chart",
+            "opt.show": "temp",
+            "opt.feels": true
+          },
+          "rows": "at.{opt.place}.hours",
+          "x": "time",
+          "unit": "{unit}",
+          "curve": "smooth",
+          "label": "Temperature in {at.{opt.place}.place}",
+          "series": [
+            {
+              "key": "temp",
+              "label": "Temperature"
+            },
+            {
+              "key": "feels",
+              "label": "Feels like"
+            }
+          ]
+        },
+        {
+          "element": "chart",
+          "when": {
+            "opt.style": "chart",
+            "opt.show": "temp",
+            "opt.feels": false
+          },
+          "rows": "at.{opt.place}.hours",
+          "x": "time",
+          "unit": "{unit}",
+          "curve": "smooth",
+          "label": "Temperature in {at.{opt.place}.place}",
+          "series": [
+            {
+              "key": "temp",
+              "label": "Temperature"
+            }
+          ]
+        },
+        {
+          "element": "chart",
+          "when": {
+            "opt.style": "chart",
+            "opt.show": "chance"
+          },
+          "rows": "at.{opt.place}.hours",
+          "x": "time",
+          "type": "bar",
+          "unit": "%",
+          "min": 0,
+          "max": 100,
+          "label": "Chance of rain in {at.{opt.place}.place}",
+          "series": [
+            {
+              "key": "chance",
+              "label": "Chance of rain"
+            }
+          ]
+        },
+        {
+          "element": "chart",
+          "when": {
+            "opt.style": "chart",
+            "opt.show": "precip"
+          },
+          "rows": "at.{opt.place}.hours",
+          "x": "time",
+          "type": "bar",
+          "unit": "{rainUnit}",
+          "min": 0,
+          "label": "Rain and snow in {at.{opt.place}.place}",
+          "series": [
+            {
+              "key": "precip",
+              "label": "Rain and snow"
+            }
+          ]
+        },
+        {
+          "element": "chart",
+          "when": {
+            "opt.style": "chart",
+            "opt.show": "wind"
+          },
+          "rows": "at.{opt.place}.hours",
+          "x": "time",
+          "unit": "{windUnit}",
+          "min": 0,
+          "curve": "smooth",
+          "label": "Wind in {at.{opt.place}.place}",
+          "series": [
+            {
+              "key": "wind",
+              "label": "Wind"
+            }
+          ]
+        },
+        {
+          "element": "table",
+          "when": {
+            "opt.style": "table"
+          },
+          "rows": "at.{opt.place}.hours",
+          "columns": [
+            {
+              "key": "time",
+              "label": "Hour"
+            },
+            {
+              "key": "symbol",
+              "label": " "
+            },
+            {
+              "key": "sky",
+              "label": "Sky"
+            },
+            {
+              "key": "temp",
+              "label": "Temp",
+              "format": "0",
+              "unit": "°"
+            },
+            {
+              "key": "feels",
+              "label": "Feels",
+              "format": "0",
+              "unit": "°"
+            },
+            {
+              "key": "chance",
+              "label": "Rain",
+              "format": "0",
+              "unit": "%"
+            },
+            {
+              "key": "wind",
+              "label": "Wind",
+              "format": "0"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "days",
+      "label": "Coming days",
+      "description": "The coming days as a table, a list or charts: the sky, the high and the low, and the chance of rain.",
+      "size": [
+        5,
+        4
+      ],
+      "min": [
+        3,
+        2
+      ],
+      "options": [
+        {
+          "key": "style",
+          "label": "Style",
+          "options": [
+            [
+              "table",
+              "Table"
+            ],
+            [
+              "list",
+              "List"
+            ],
+            [
+              "chart",
+              "Charts"
+            ]
+          ],
+          "default": "table"
+        },
+        {
+          "key": "place",
+          "label": "Place",
+          "from": "places",
+          "value": "id",
+          "text": "{name}",
+          "hint": "The place it starts with; viewers can pick another at its top"
+        }
+      ],
+      "choices": [
+        {
+          "key": "place",
+          "label": "Place",
+          "from": "places",
+          "value": "id",
+          "text": "{name}"
+        }
+      ],
+      "layout": [
+        {
+          "element": "text",
+          "text": "{note}",
+          "tone": "warn",
+          "size": "sm",
+          "when": "note"
+        },
+        {
+          "element": "text",
+          "text": "Showing the forecast from {at.{opt.place}.age|duration} ago: {at.{opt.place}.error}",
+          "tone": "warn",
+          "size": "sm",
+          "when": "at.{opt.place}.stale"
+        },
+        {
+          "element": "text",
+          "text": "{at.{opt.place}.error}",
+          "tone": "bad",
+          "size": "sm",
+          "when": "at.{opt.place}.failed"
+        },
+        {
+          "element": "table",
+          "when": {
+            "opt.style": "table"
+          },
+          "rows": "at.{opt.place}.days",
+          "columns": [
+            {
+              "key": "symbol",
+              "label": " "
+            },
+            {
+              "key": "day",
+              "label": "Day"
+            },
+            {
+              "key": "sky",
+              "label": "Sky"
+            },
+            {
+              "key": "high",
+              "label": "High",
+              "format": "0",
+              "unit": "°"
+            },
+            {
+              "key": "low",
+              "label": "Low",
+              "format": "0",
+              "unit": "°"
+            },
+            {
+              "key": "chance",
+              "label": "Rain",
+              "format": "0",
+              "unit": "%"
+            },
+            {
+              "key": "sunrise",
+              "label": "Sunrise"
+            },
+            {
+              "key": "sunset",
+              "label": "Sunset"
+            }
+          ]
+        },
+        {
+          "element": "list",
+          "when": {
+            "opt.style": "list"
+          },
+          "rows": "at.{opt.place}.days",
+          "item": {
+            "label": "{symbol} {day}",
+            "sub": "{sky}, {chance|0}% chance of rain",
+            "value": "{high|0}° / {low|0}°"
+          }
+        },
+        {
+          "element": "chart",
+          "when": {
+            "opt.style": "chart"
+          },
+          "rows": "at.{opt.place}.days",
+          "x": "day",
+          "unit": "{unit}",
+          "curve": "smooth",
+          "label": "The coming days in {at.{opt.place}.place}",
+          "series": [
+            {
+              "key": "high",
+              "label": "High"
+            },
+            {
+              "key": "low",
+              "label": "Low"
+            }
+          ]
+        },
+        {
+          "element": "chart",
+          "when": {
+            "opt.style": "chart"
+          },
+          "rows": "at.{opt.place}.days",
+          "x": "day",
+          "type": "bar",
+          "unit": "%",
+          "min": 0,
+          "max": 100,
+          "label": "Chance of rain in {at.{opt.place}.place}",
+          "series": [
+            {
+              "key": "chance",
+              "label": "Chance of rain"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "history",
+      "label": "Weather history",
+      "description": "How the weather was over the dashboard's time range: temperature, wind, humidity, pressure and more, picked in Edit or by each viewer in the corner menu.",
+      "size": [
+        6,
+        3
+      ],
+      "min": [
+        3,
+        2
+      ],
+      "options": [
+        {
+          "key": "metrics",
+          "label": "Values",
+          "multiple": true,
+          "default": [
+            "now/temp",
+            "now/feels"
+          ],
+          "options": [
+            [
+              "now/temp",
+              "Temperature"
+            ],
+            [
+              "now/feels",
+              "Feels like"
+            ],
+            [
+              "now/dew",
+              "Dew point"
+            ],
+            [
+              "now/humidity",
+              "Humidity %"
+            ],
+            [
+              "now/wind",
+              "Wind"
+            ],
+            [
+              "now/gusts",
+              "Gusts"
+            ],
+            [
+              "now/pressure",
+              "Pressure, hPa"
+            ],
+            [
+              "now/precip",
+              "Rain and snow"
+            ],
+            [
+              "now/clouds",
+              "Cloud cover %"
+            ],
+            [
+              "now/uv",
+              "UV index"
+            ]
+          ]
+        },
+        {
+          "key": "place",
+          "label": "Place",
+          "from": "places",
+          "value": "id",
+          "text": "{name}",
+          "hint": "The place it starts with; viewers can pick another at its top"
+        }
+      ],
+      "choices": [
+        {
+          "key": "place",
+          "label": "Place",
+          "from": "places",
+          "value": "id",
+          "text": "{name}"
+        },
+        {
+          "key": "metrics",
+          "label": "Values",
+          "multiple": true,
+          "default": [
+            "now/temp",
+            "now/feels"
+          ],
+          "show": "menu",
+          "options": [
+            [
+              "now/temp",
+              "Temperature"
+            ],
+            [
+              "now/feels",
+              "Feels like"
+            ],
+            [
+              "now/dew",
+              "Dew point"
+            ],
+            [
+              "now/humidity",
+              "Humidity %"
+            ],
+            [
+              "now/wind",
+              "Wind"
+            ],
+            [
+              "now/gusts",
+              "Gusts"
+            ],
+            [
+              "now/pressure",
+              "Pressure, hPa"
+            ],
+            [
+              "now/precip",
+              "Rain and snow"
+            ],
+            [
+              "now/clouds",
+              "Cloud cover %"
+            ],
+            [
+              "now/uv",
+              "UV index"
+            ]
+          ]
+        }
+      ],
+      "layout": [
+        {
+          "element": "text",
+          "text": "{note}",
+          "tone": "warn",
+          "size": "sm",
+          "when": "note"
+        },
+        {
+          "element": "chart",
+          "curve": "smooth",
+          "label": "The weather in {at.{opt.place}.place}",
+          "series": {
+            "keys": "opt.metrics",
+            "where": {
+              "id": "{opt.place}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "places",
+      "label": "Weather places",
+      "description": "The places the source forecasts, to add, edit and delete: found by searching for them, by their latitude and longitude, or where your browser is.",
+      "size": [
+        5,
+        3
+      ],
+      "min": [
+        3,
+        2
+      ],
+      "layout": [
+        {
+          "element": "text",
+          "text": "{note}",
+          "tone": "warn",
+          "size": "sm",
+          "when": "note"
+        },
+        {
+          "element": "row",
+          "items": [
+            {
+              "element": "button",
+              "label": "New place",
+              "form": "place",
+              "icon": "plus",
+              "small": true
+            }
+          ]
+        },
+        {
+          "element": "table",
+          "rows": "records:places",
+          "empty": "No places yet",
+          "columns": [
+            {
+              "key": "name",
+              "label": "Name"
+            },
+            {
+              "key": "place.name",
+              "label": "Found as"
+            },
+            {
+              "key": "place.lat",
+              "label": "Latitude",
+              "format": "4"
+            },
+            {
+              "key": "place.lon",
+              "label": "Longitude",
+              "format": "4"
+            },
+            {
+              "label": "",
+              "menu": true,
+              "buttons": [
+                {
+                  "label": "Edit",
+                  "form": "place",
+                  "key": "{id}",
+                  "icon": "pencil"
+                },
+                {
+                  "label": "Delete",
+                  "remove": "places",
+                  "key": "{id}",
+                  "confirm": "Delete this place?",
+                  "icon": "trash",
+                  "tone": "bad"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "map",
+      "label": "Weather map",
+      "description": "A map of the weather around the first place, or of the whole world: temperature, rain and snow, cloud cover, pressure, wind or waves in colors, the wind (or the waves) moving over it, and a slider through the coming 12 hours. It needs the source's Weather map setting.",
+      "size": [
+        6,
+        4
+      ],
+      "min": [
+        3,
+        3
+      ],
+      "options": [
+        {
+          "key": "layer",
+          "label": "Shows",
+          "default": "temp",
+          "options": [
+            [
+              "temp",
+              "Temperature"
+            ],
+            [
+              "precip",
+              "Rain and snow"
+            ],
+            [
+              "clouds",
+              "Cloud cover"
+            ],
+            [
+              "pressure",
+              "Pressure"
+            ],
+            [
+              "wind",
+              "Wind"
+            ],
+            [
+              "wave",
+              "Waves"
+            ]
+          ]
+        }
+      ],
+      "choices": [
+        {
+          "key": "layer",
+          "label": "Shows",
+          "default": "temp",
+          "options": [
+            [
+              "temp",
+              "Temperature"
+            ],
+            [
+              "precip",
+              "Rain and snow"
+            ],
+            [
+              "clouds",
+              "Cloud cover"
+            ],
+            [
+              "pressure",
+              "Pressure"
+            ],
+            [
+              "wind",
+              "Wind"
+            ],
+            [
+              "wave",
+              "Waves"
+            ]
+          ]
+        }
+      ],
+      "layout": [
+        {
+          "element": "text",
+          "text": "Turn on Weather map in this source's settings to see the map. It's off by default, so a source doesn't spend Open-Meteo's free calls on it.",
+          "muted": true,
+          "size": "sm",
+          "when": {
+            "map": null
+          }
+        },
+        {
+          "element": "text",
+          "text": "Showing the map from {map.stale.age|duration} ago: {map.stale.error}",
+          "tone": "warn",
+          "size": "sm",
+          "when": "map.stale"
+        },
+        {
+          "element": "text",
+          "text": "Can't get the weather map: {map.failed.error}",
+          "tone": "bad",
+          "size": "sm",
+          "when": "map.failed"
+        },
+        {
+          "element": "worldMap",
+          "value": "map",
+          "layer": "{opt.layer}",
+          "label": "Weather map",
+          "detail": true,
+          "when": "map.lat"
+        }
+      ]
+    }
   ]
 }

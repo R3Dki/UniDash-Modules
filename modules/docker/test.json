@@ -1,0 +1,6 @@
+{
+  "cases": [
+    { "name": "says when the socket isn't there", "settings": { "socket": "unix:///nonexistent/docker.sock" }, "for": "5s",
+      "expect": { "error": "no Docker or Podman socket at /nonexistent/docker.sock" } }
+  ]
+}

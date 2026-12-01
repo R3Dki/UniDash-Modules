@@ -1,14 +1,17 @@
 {
+  "api": 1,
   "name": "Logs",
-  "version": "2.0.0",
-  "description": "Streams the systemd journal into the log store, remembering where it stopped. A widget can show one machine, or all machines together.",
+  "version": "3.0.0",
+  "description": "Follows the systemd journal into the log store, carrying on where it stopped. Its widget shows the newest lines and how many of each level came over time, filtered by unit, level and text, for one machine or every machine together.",
   "capabilities": ["read"],
   "requires": ["journalctl"],
   "keep": 500,
-  "size": [6, 4],
+  "size": [6, 5],
+  "min": [3, 3],
   "settings": [
-    { "key": "unit", "label": "Only this systemd unit", "hint": "Empty for everything" },
-    { "key": "lines", "label": "Past entries to show the first time", "hint": "Default 100. After that it carries on from where it stopped." }
+    { "key": "unit", "label": "Only these units", "hint": "Units separated by spaces, like nginx.service ssh.service; patterns work (docker-*.scope). Empty for every unit" },
+    { "key": "priority", "label": "Lowest priority taken", "options": ["debug", "info", "notice", "warning", "err", "crit"], "hint": "debug (the default) takes everything; warning takes warnings and worse" },
+    { "key": "lines", "label": "Past entries to take the first time", "hint": "Default 100. After that it carries on from where it stopped" }
   ],
   "logs": {
     "line": "MESSAGE",
@@ -17,5 +20,18 @@
     "labels": { "unit": "_SYSTEMD_UNIT", "identifier": "SYSLOG_IDENTIFIER" },
     "fields": ["_PID"]
   },
-  "report": [{ "element": "logs", "source": "identifier" }]
+  "options": [
+    { "key": "show", "label": "Show", "options": [["both", "Counts and lines"], ["lines", "Lines"], ["counts", "Counts by level"]], "default": "both", "hint": "Counts are how many lines of each level came, as bars over the dashboard's time range" },
+    { "key": "lines", "label": "Lines", "options": [[100, "The last 100"], [500, "The last 500"], [1000, "The last 1,000"], [5000, "The last 5,000"]], "default": 500, "hint": "How many of the newest lines it keeps to scroll through" },
+    { "key": "level", "label": "Lowest level", "options": [["debug", "Everything"], ["info", "Info and up"], ["warn", "Warnings and errors"], ["error", "Errors"]], "default": "debug", "hint": "Each viewer can change it in the widget" }
+  ],
+  "choices": [
+    { "key": "unit", "label": "Unit", "from": "*", "value": "labels.unit", "options": [["", "All units"]], "default": "" },
+    { "key": "level", "label": "Level", "options": [["debug", "Everything"], ["info", "Info and up"], ["warn", "Warnings and errors"], ["error", "Errors"]], "default": "debug" },
+    { "key": "search", "label": "Search", "type": "text" },
+    { "key": "machine", "label": "Machine", "from": "*", "value": "labels.agent", "options": [["", "All machines"]], "default": "", "show": "menu" }
+  ],
+  "layout": [
+    { "element": "logs", "source": ["agent", "identifier|unit"], "where": { "agent": "{opt.machine}", "unit": "{opt.unit}" }, "level": "{opt.level}", "search": "{opt.search}", "limit": "{opt.lines}", "style": "{opt.show}" }
+  ]
 }

@@ -1,22 +1,1303 @@
 {
+  "api": 1,
   "name": "OpenTelemetry",
-  "version": "1.1.0",
-  "description": "Takes OpenTelemetry (OTLP) logs, traces and profiles, over HTTP (protobuf or JSON) and gRPC, from OpenTelemetry collectors, Grafana Alloy and SDKs, on its own ports, into the log store.",
-  "capabilities": ["network"],
-  "runs": ["server"],
-  "keep": 500,
-  "size": [6, 4],
-  "settings": [
-    { "key": "listen", "label": "Listen on", "hint": "Default :4318, OTLP over HTTP" },
-    { "key": "grpc", "label": "gRPC on", "hint": "Default :4317, OTLP over gRPC; off for none" },
-    { "key": "key", "label": "Push key", "hint": "Clients send it as a bearer token (Authorization: Bearer KEY) or a basic auth password. Empty: anyone who can reach the ports can push", "secret": true },
-    { "key": "labels", "label": "Labels", "hint": "Log lines only. Default service_name,job,host,container,app,namespace,level: attributes with these names (dots as _) become labels; service.name is service_name, host.name host, container.name container, k8s.namespace.name namespace. Others become fields" }
+  "version": "2.0.0",
+  "description": "Takes OpenTelemetry (OTLP) logs, traces and profiles, over HTTP (protobuf or JSON) and gRPC, from OpenTelemetry collectors, Grafana Alloy and SDKs, on its own ports, into the log store. Its widgets show the log lines as they come, what comes in, by service, the slowest and failing operations, the latest traces, the hottest functions, flame graphs, what it refused, and charts by service over time.",
+  "capabilities": [
+    "network"
   ],
-  "logs": { "labels": { "service_name": "", "job": "", "host": "", "container": "", "app": "", "namespace": "" } },
+  "runs": [
+    "server"
+  ],
+  "keep": 500,
+  "size": [
+    8,
+    5
+  ],
+  "min": [
+    4,
+    3
+  ],
+  "settings": [
+    {
+      "key": "listen",
+      "label": "Listen on",
+      "hint": "Default :4318, OTLP over HTTP"
+    },
+    {
+      "key": "grpc",
+      "label": "gRPC on",
+      "hint": "Default :4317, OTLP over gRPC; off for none"
+    },
+    {
+      "key": "key",
+      "label": "Push key",
+      "hint": "Clients send it as a bearer token (Authorization: Bearer KEY) or a basic auth password. Empty: anyone who can reach the ports can push",
+      "secret": true
+    },
+    {
+      "key": "labels",
+      "label": "Labels",
+      "hint": "Log lines only. Default service_name,job,host,container,app,namespace,level: attributes with these names (dots as _) become labels; service.name is service_name, host.name host, container.name container, k8s.namespace.name namespace. Others become fields"
+    }
+  ],
+  "logs": {
+    "labels": {
+      "service_name": "",
+      "job": "",
+      "host": "",
+      "container": "",
+      "app": "",
+      "namespace": ""
+    }
+  },
   "traces": {},
   "profiles": {},
-  "report": [
-    { "element": "logs", "source": "service_name" },
-    { "element": "text", "text": "Spans and profiles go to the log store: see them in Explore, or with TraceQL and flame graph query panels.", "muted": true, "size": "sm" }
+  "records": {
+    "intake": {
+      "key": "id",
+      "columns": {
+        "id": "text",
+        "label": "text",
+        "value": "text",
+        "sub": "text",
+        "tone": "text",
+        "rate": "real",
+        "minute": "int",
+        "total": "int",
+        "last": "int"
+      }
+    },
+    "services": {
+      "key": "service",
+      "columns": {
+        "service": "text",
+        "rate": "real",
+        "errors": "int",
+        "error_pct": "real",
+        "p95": "real",
+        "lines": "real",
+        "profiles": "int",
+        "kinds": "text",
+        "first": "int",
+        "last": "int"
+      }
+    },
+    "minutes": {
+      "key": "minute",
+      "columns": {
+        "minute": "text",
+        "t": "int",
+        "spans": "int",
+        "errors": "int",
+        "lines": "int",
+        "profiles": "int",
+        "refused": "int"
+      }
+    },
+    "slowest": {
+      "key": "rank",
+      "columns": {
+        "rank": "text",
+        "service": "text",
+        "name": "text",
+        "kind": "text",
+        "rate": "real",
+        "p95": "real",
+        "max": "real",
+        "trace": "text",
+        "last": "int"
+      }
+    },
+    "failing": {
+      "key": "rank",
+      "columns": {
+        "rank": "text",
+        "service": "text",
+        "name": "text",
+        "kind": "text",
+        "errors": "real",
+        "error_pct": "real",
+        "error": "text",
+        "trace": "text",
+        "last": "int"
+      }
+    },
+    "traces": {
+      "key": "rank",
+      "columns": {
+        "rank": "text",
+        "trace": "text",
+        "service": "text",
+        "name": "text",
+        "start": "int",
+        "took": "real",
+        "error": "bool",
+        "status": "text"
+      }
+    },
+    "functions": {
+      "key": "rank",
+      "columns": {
+        "rank": "text",
+        "service": "text",
+        "profile": "text",
+        "function": "text",
+        "self": "real",
+        "total": "real"
+      }
+    },
+    "refused": {
+      "key": "rank",
+      "columns": {
+        "rank": "text",
+        "t": "int",
+        "from": "text",
+        "via": "text",
+        "what": "text",
+        "status": "int",
+        "why": "text",
+        "client": "text"
+      }
+    },
+    "flames": {
+      "key": "id",
+      "columns": {
+        "id": "text",
+        "service": "text",
+        "profile": "text",
+        "tree": "json"
+      }
+    }
+  },
+  "tables": {
+    "services": {
+      "from": "services",
+      "columns": {
+        "service": "text",
+        "rate": "real",
+        "errors": "int",
+        "error_pct": "real",
+        "p95": "real",
+        "lines": "real",
+        "profiles": "int"
+      }
+    },
+    "intake": {
+      "from": "intake",
+      "columns": {
+        "spans": "int",
+        "errors": "int",
+        "lines": "int",
+        "profiles": "int",
+        "refused": "int"
+      }
+    }
+  },
+  "history": {
+    "key": [
+      "services/service"
+    ]
+  },
+  "widgets": [
+    {
+      "name": "receiver",
+      "label": "OpenTelemetry",
+      "description": "Everything in tabs, the parts picked in Edit: what comes in, the log lines as they come, by service, the slowest and failing operations, the latest traces, the hottest functions and refused pushes",
+      "options": [
+        {
+          "key": "parts",
+          "label": "Show",
+          "multiple": true,
+          "options": [
+            [
+              "intake",
+              "What comes in"
+            ],
+            [
+              "hour",
+              "The last hour"
+            ],
+            [
+              "range",
+              "Over the time range"
+            ],
+            [
+              "logs",
+              "Log lines"
+            ],
+            [
+              "services",
+              "Services"
+            ],
+            [
+              "slowest",
+              "Slowest operations"
+            ],
+            [
+              "failing",
+              "Failing operations"
+            ],
+            [
+              "traces",
+              "Latest traces"
+            ],
+            [
+              "functions",
+              "Hottest functions"
+            ],
+            [
+              "refused",
+              "Refused requests"
+            ],
+            [
+              "explore",
+              "A link to Explore"
+            ]
+          ],
+          "default": [
+            "intake",
+            "hour",
+            "range",
+            "logs",
+            "services",
+            "slowest",
+            "failing",
+            "traces",
+            "functions",
+            "refused",
+            "explore"
+          ]
+        }
+      ],
+      "layout": [
+        {
+          "element": "tabs",
+          "items": [
+            {
+              "element": "col",
+              "label": "Overview",
+              "items": [
+                {
+                  "element": "list",
+                  "rows": "records:intake",
+                  "item": {
+                    "label": "{label}",
+                    "value": "{value}",
+                    "sub": "{sub}",
+                    "tone": "{tone}"
+                  },
+                  "when": {
+                    "opt.parts": "intake"
+                  }
+                },
+                {
+                  "element": "chart",
+                  "label": "The last hour, by minute",
+                  "rows": "records:minutes",
+                  "x": "t",
+                  "xFormat": "time",
+                  "type": "bar",
+                  "series": [
+                    {
+                      "key": "spans",
+                      "label": "Spans"
+                    },
+                    {
+                      "key": "errors",
+                      "label": "Spans with errors",
+                      "tone": "bad"
+                    },
+                    {
+                      "key": "lines",
+                      "label": "Log lines"
+                    },
+                    {
+                      "key": "profiles",
+                      "label": "Profiles"
+                    },
+                    {
+                      "key": "refused",
+                      "label": "Refused requests",
+                      "tone": "warn"
+                    }
+                  ],
+                  "min": 0,
+                  "when": {
+                    "opt.parts": "hour"
+                  }
+                }
+              ],
+              "when": {
+                "opt.parts": [
+                  "intake",
+                  "hour"
+                ]
+              }
+            },
+            {
+              "element": "col",
+              "label": "Over time",
+              "items": [
+                {
+                  "element": "chart",
+                  "label": "What comes in, a minute",
+                  "series": [
+                    {
+                      "key": "intake/spans",
+                      "label": "Spans"
+                    },
+                    {
+                      "key": "intake/errors",
+                      "label": "Spans with errors",
+                      "tone": "bad"
+                    },
+                    {
+                      "key": "intake/lines",
+                      "label": "Log lines"
+                    },
+                    {
+                      "key": "intake/profiles",
+                      "label": "Profiles"
+                    },
+                    {
+                      "key": "intake/refused",
+                      "label": "Refused requests",
+                      "tone": "warn"
+                    }
+                  ],
+                  "min": 0,
+                  "height": 120
+                },
+                {
+                  "element": "chart",
+                  "label": "Spans a second, by service",
+                  "series": [
+                    {
+                      "key": "services/rate",
+                      "each": "service"
+                    }
+                  ],
+                  "min": 0,
+                  "height": 120
+                },
+                {
+                  "element": "chart",
+                  "label": "Error rate, by service",
+                  "series": [
+                    {
+                      "key": "services/error_pct",
+                      "each": "service"
+                    }
+                  ],
+                  "unit": "%",
+                  "min": 0,
+                  "height": 120
+                },
+                {
+                  "element": "chart",
+                  "label": "Log lines a second, by service",
+                  "series": [
+                    {
+                      "key": "services/lines",
+                      "each": "service"
+                    }
+                  ],
+                  "min": 0,
+                  "height": 120
+                },
+                {
+                  "element": "chart",
+                  "label": "Profiles a minute, by service",
+                  "series": [
+                    {
+                      "key": "services/profiles",
+                      "each": "service"
+                    }
+                  ],
+                  "min": 0,
+                  "height": 120
+                }
+              ],
+              "when": {
+                "opt.parts": "range"
+              }
+            },
+            {
+              "element": "logs",
+              "source": "service_name",
+              "label": "Log lines",
+              "when": {
+                "opt.parts": "logs"
+              }
+            },
+            {
+              "element": "col",
+              "label": "Services",
+              "items": [
+                {
+                  "element": "chart",
+                  "rows": "records:services",
+                  "x": "service",
+                  "type": "bar",
+                  "series": [
+                    {
+                      "key": "rate",
+                      "label": "Spans a second"
+                    },
+                    {
+                      "key": "lines",
+                      "label": "Log lines a second"
+                    }
+                  ],
+                  "min": 0,
+                  "height": 140,
+                  "when": "records:services"
+                },
+                {
+                  "element": "table",
+                  "rows": "records:services",
+                  "empty": "Nothing has come in yet",
+                  "columns": [
+                    {
+                      "key": "service",
+                      "label": "Service",
+                      "link": "/explore?kind=traces&q=%7B%20resource.service.name%20%3D%20%22{service}%22%20%7D"
+                    },
+                    {
+                      "key": "rate",
+                      "label": "Spans a second"
+                    },
+                    {
+                      "key": "errors",
+                      "label": "Errors"
+                    },
+                    {
+                      "key": "error_pct",
+                      "label": "Error rate",
+                      "unit": "%"
+                    },
+                    {
+                      "key": "p95",
+                      "label": "p95",
+                      "unit": "ms"
+                    },
+                    {
+                      "key": "lines",
+                      "label": "Lines a second"
+                    },
+                    {
+                      "key": "profiles",
+                      "label": "Profiles"
+                    },
+                    {
+                      "key": "kinds",
+                      "label": "Kinds"
+                    },
+                    {
+                      "key": "last",
+                      "label": "Last seen",
+                      "type": "time"
+                    }
+                  ]
+                }
+              ],
+              "when": {
+                "opt.parts": "services"
+              }
+            },
+            {
+              "element": "table",
+              "rows": "records:slowest",
+              "empty": "No spans lately",
+              "columns": [
+                {
+                  "key": "service",
+                  "label": "Service",
+                  "link": "/explore?kind=traces&q=%7B%20resource.service.name%20%3D%20%22{service}%22%20%7D"
+                },
+                {
+                  "key": "name",
+                  "label": "Operation"
+                },
+                {
+                  "key": "p95",
+                  "label": "p95",
+                  "unit": "ms"
+                },
+                {
+                  "key": "max",
+                  "label": "Slowest",
+                  "unit": "ms"
+                },
+                {
+                  "key": "rate",
+                  "label": "Calls a minute"
+                },
+                {
+                  "key": "trace",
+                  "label": "Slowest trace",
+                  "link": "/explore?kind=traces&trace={trace}"
+                }
+              ],
+              "label": "Slowest",
+              "when": {
+                "opt.parts": "slowest"
+              }
+            },
+            {
+              "element": "table",
+              "rows": "records:failing",
+              "empty": "No errors lately",
+              "columns": [
+                {
+                  "key": "service",
+                  "label": "Service",
+                  "link": "/explore?kind=traces&q=%7B%20resource.service.name%20%3D%20%22{service}%22%20%7D"
+                },
+                {
+                  "key": "name",
+                  "label": "Operation"
+                },
+                {
+                  "key": "errors",
+                  "label": "Errors a minute"
+                },
+                {
+                  "key": "error_pct",
+                  "label": "Error rate",
+                  "unit": "%"
+                },
+                {
+                  "key": "error",
+                  "label": "Latest error"
+                },
+                {
+                  "key": "trace",
+                  "label": "Its trace",
+                  "link": "/explore?kind=traces&trace={trace}"
+                }
+              ],
+              "label": "Failing",
+              "when": {
+                "opt.parts": "failing"
+              }
+            },
+            {
+              "element": "table",
+              "rows": "records:traces",
+              "empty": "No traces yet",
+              "columns": [
+                {
+                  "key": "start",
+                  "label": "Started",
+                  "type": "time"
+                },
+                {
+                  "key": "service",
+                  "label": "Service",
+                  "link": "/explore?kind=traces&q=%7B%20resource.service.name%20%3D%20%22{service}%22%20%7D"
+                },
+                {
+                  "key": "name",
+                  "label": "Root span"
+                },
+                {
+                  "key": "took",
+                  "label": "Took",
+                  "unit": "ms"
+                },
+                {
+                  "key": "error",
+                  "label": "Failed",
+                  "type": "check"
+                },
+                {
+                  "key": "trace",
+                  "label": "Trace",
+                  "link": "/explore?kind=traces&trace={trace}"
+                }
+              ],
+              "label": "Latest traces",
+              "when": {
+                "opt.parts": "traces"
+              }
+            },
+            {
+              "element": "table",
+              "rows": "records:functions",
+              "empty": "No profiles lately",
+              "columns": [
+                {
+                  "key": "service",
+                  "label": "Service",
+                  "link": "/explore?kind=profiles&q=%7Bservice_name%3D%22{service}%22%7D"
+                },
+                {
+                  "key": "profile",
+                  "label": "Profile"
+                },
+                {
+                  "key": "function",
+                  "label": "Function"
+                },
+                {
+                  "key": "self",
+                  "label": "Self",
+                  "unit": "%"
+                },
+                {
+                  "key": "total",
+                  "label": "Total",
+                  "unit": "%"
+                }
+              ],
+              "label": "Hottest functions",
+              "when": {
+                "opt.parts": "functions"
+              }
+            },
+            {
+              "element": "table",
+              "rows": "records:refused",
+              "empty": "Nothing refused",
+              "columns": [
+                {
+                  "key": "t",
+                  "label": "When",
+                  "type": "time"
+                },
+                {
+                  "key": "from",
+                  "label": "From"
+                },
+                {
+                  "key": "via",
+                  "label": "Over"
+                },
+                {
+                  "key": "what",
+                  "label": "Request"
+                },
+                {
+                  "key": "status",
+                  "label": "Status"
+                },
+                {
+                  "key": "why",
+                  "label": "Why"
+                }
+              ],
+              "label": "Refused",
+              "when": {
+                "opt.parts": "refused"
+              }
+            }
+          ]
+        },
+        {
+          "element": "markdown",
+          "when": {
+            "opt.parts": "explore"
+          },
+          "text": "Click a trace id or a service to open it in [Explore → Traces](/explore?kind=traces), search log lines in [Explore](/explore), and see flame graphs in [Explore → Profiles](/explore?kind=profiles)."
+        }
+      ]
+    },
+    {
+      "name": "overview",
+      "label": "What comes in",
+      "description": "How much comes in a second and in the last hour, by minute, and what it refused",
+      "size": [
+        4,
+        4
+      ],
+      "min": [
+        3,
+        2
+      ],
+      "layout": [
+        {
+          "element": "list",
+          "rows": "records:intake",
+          "item": {
+            "label": "{label}",
+            "value": "{value}",
+            "sub": "{sub}",
+            "tone": "{tone}"
+          }
+        },
+        {
+          "element": "chart",
+          "label": "The last hour, by minute",
+          "rows": "records:minutes",
+          "x": "t",
+          "xFormat": "time",
+          "type": "bar",
+          "series": [
+            {
+              "key": "spans",
+              "label": "Spans"
+            },
+            {
+              "key": "errors",
+              "label": "Spans with errors",
+              "tone": "bad"
+            },
+            {
+              "key": "lines",
+              "label": "Log lines"
+            },
+            {
+              "key": "profiles",
+              "label": "Profiles"
+            },
+            {
+              "key": "refused",
+              "label": "Refused requests",
+              "tone": "warn"
+            }
+          ],
+          "min": 0
+        },
+        {
+          "element": "markdown",
+          "text": "Click a trace id or a service to open it in [Explore → Traces](/explore?kind=traces), search log lines in [Explore](/explore), and see flame graphs in [Explore → Profiles](/explore?kind=profiles)."
+        }
+      ]
+    },
+    {
+      "name": "history",
+      "label": "Over time",
+      "description": "A chart over the dashboard's time range, picked in Edit: what comes in, or each service's figures",
+      "size": [
+        6,
+        3
+      ],
+      "min": [
+        3,
+        2
+      ],
+      "options": [
+        {
+          "key": "chart",
+          "label": "Chart",
+          "options": [
+            [
+              "intake",
+              "What comes in, a minute"
+            ],
+            [
+              "rate",
+              "Spans a second, by service"
+            ],
+            [
+              "errors",
+              "Error rate, by service"
+            ],
+            [
+              "p95",
+              "p95, by service"
+            ],
+            [
+              "lines",
+              "Log lines a second, by service"
+            ],
+            [
+              "profiles",
+              "Profiles a minute, by service"
+            ]
+          ],
+          "default": "rate"
+        }
+      ],
+      "layout": [
+        {
+          "element": "chart",
+          "label": "What comes in, a minute",
+          "series": [
+            {
+              "key": "intake/spans",
+              "label": "Spans"
+            },
+            {
+              "key": "intake/errors",
+              "label": "Spans with errors",
+              "tone": "bad"
+            },
+            {
+              "key": "intake/lines",
+              "label": "Log lines"
+            },
+            {
+              "key": "intake/profiles",
+              "label": "Profiles"
+            },
+            {
+              "key": "intake/refused",
+              "label": "Refused requests",
+              "tone": "warn"
+            }
+          ],
+          "min": 0,
+          "when": {
+            "opt.chart": "intake"
+          }
+        },
+        {
+          "element": "chart",
+          "label": "Spans a second, by service",
+          "series": [
+            {
+              "key": "services/rate",
+              "each": "service"
+            }
+          ],
+          "min": 0,
+          "when": {
+            "opt.chart": "rate"
+          }
+        },
+        {
+          "element": "chart",
+          "label": "Error rate, by service",
+          "series": [
+            {
+              "key": "services/error_pct",
+              "each": "service"
+            }
+          ],
+          "unit": "%",
+          "min": 0,
+          "when": {
+            "opt.chart": "errors"
+          }
+        },
+        {
+          "element": "chart",
+          "label": "p95, by service",
+          "series": [
+            {
+              "key": "services/p95",
+              "each": "service"
+            }
+          ],
+          "unit": "ms",
+          "min": 0,
+          "when": {
+            "opt.chart": "p95"
+          }
+        },
+        {
+          "element": "chart",
+          "label": "Log lines a second, by service",
+          "series": [
+            {
+              "key": "services/lines",
+              "each": "service"
+            }
+          ],
+          "min": 0,
+          "when": {
+            "opt.chart": "lines"
+          }
+        },
+        {
+          "element": "chart",
+          "label": "Profiles a minute, by service",
+          "series": [
+            {
+              "key": "services/profiles",
+              "each": "service"
+            }
+          ],
+          "min": 0,
+          "when": {
+            "opt.chart": "profiles"
+          }
+        }
+      ]
+    },
+    {
+      "name": "logs",
+      "label": "Log lines",
+      "description": "The log lines as they come, with their level and service",
+      "size": [
+        8,
+        5
+      ],
+      "min": [
+        3,
+        2
+      ],
+      "layout": [
+        {
+          "element": "logs",
+          "source": "service_name"
+        }
+      ]
+    },
+    {
+      "name": "services",
+      "label": "Services",
+      "description": "Each service that sends to it: how much, how often it fails and how long its requests take, and when it was last seen",
+      "size": [
+        8,
+        4
+      ],
+      "min": [
+        3,
+        2
+      ],
+      "layout": [
+        {
+          "element": "chart",
+          "rows": "records:services",
+          "x": "service",
+          "type": "bar",
+          "series": [
+            {
+              "key": "rate",
+              "label": "Spans a second"
+            },
+            {
+              "key": "lines",
+              "label": "Log lines a second"
+            }
+          ],
+          "min": 0,
+          "height": 140,
+          "when": "records:services"
+        },
+        {
+          "element": "table",
+          "rows": "records:services",
+          "empty": "Nothing has come in yet",
+          "columns": [
+            {
+              "key": "service",
+              "label": "Service",
+              "link": "/explore?kind=traces&q=%7B%20resource.service.name%20%3D%20%22{service}%22%20%7D"
+            },
+            {
+              "key": "rate",
+              "label": "Spans a second"
+            },
+            {
+              "key": "errors",
+              "label": "Errors"
+            },
+            {
+              "key": "error_pct",
+              "label": "Error rate",
+              "unit": "%"
+            },
+            {
+              "key": "p95",
+              "label": "p95",
+              "unit": "ms"
+            },
+            {
+              "key": "lines",
+              "label": "Lines a second"
+            },
+            {
+              "key": "profiles",
+              "label": "Profiles"
+            },
+            {
+              "key": "kinds",
+              "label": "Kinds"
+            },
+            {
+              "key": "last",
+              "label": "Last seen",
+              "type": "time"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "slowest",
+      "label": "Slowest operations",
+      "description": "The operations that took longest lately, with the trace of the slowest",
+      "size": [
+        8,
+        4
+      ],
+      "min": [
+        3,
+        2
+      ],
+      "layout": [
+        {
+          "element": "table",
+          "rows": "records:slowest",
+          "empty": "No spans lately",
+          "columns": [
+            {
+              "key": "service",
+              "label": "Service",
+              "link": "/explore?kind=traces&q=%7B%20resource.service.name%20%3D%20%22{service}%22%20%7D"
+            },
+            {
+              "key": "name",
+              "label": "Operation"
+            },
+            {
+              "key": "p95",
+              "label": "p95",
+              "unit": "ms"
+            },
+            {
+              "key": "max",
+              "label": "Slowest",
+              "unit": "ms"
+            },
+            {
+              "key": "rate",
+              "label": "Calls a minute"
+            },
+            {
+              "key": "trace",
+              "label": "Slowest trace",
+              "link": "/explore?kind=traces&trace={trace}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "failing",
+      "label": "Failing operations",
+      "description": "The operations that failed most lately, with the latest error and its trace",
+      "size": [
+        8,
+        4
+      ],
+      "min": [
+        3,
+        2
+      ],
+      "layout": [
+        {
+          "element": "table",
+          "rows": "records:failing",
+          "empty": "No errors lately",
+          "columns": [
+            {
+              "key": "service",
+              "label": "Service",
+              "link": "/explore?kind=traces&q=%7B%20resource.service.name%20%3D%20%22{service}%22%20%7D"
+            },
+            {
+              "key": "name",
+              "label": "Operation"
+            },
+            {
+              "key": "errors",
+              "label": "Errors a minute"
+            },
+            {
+              "key": "error_pct",
+              "label": "Error rate",
+              "unit": "%"
+            },
+            {
+              "key": "error",
+              "label": "Latest error"
+            },
+            {
+              "key": "trace",
+              "label": "Its trace",
+              "link": "/explore?kind=traces&trace={trace}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "traces",
+      "label": "Latest traces",
+      "description": "The latest traces to start, by their root span: how long they took and whether they failed",
+      "size": [
+        8,
+        4
+      ],
+      "min": [
+        3,
+        2
+      ],
+      "layout": [
+        {
+          "element": "table",
+          "rows": "records:traces",
+          "empty": "No traces yet",
+          "columns": [
+            {
+              "key": "start",
+              "label": "Started",
+              "type": "time"
+            },
+            {
+              "key": "service",
+              "label": "Service",
+              "link": "/explore?kind=traces&q=%7B%20resource.service.name%20%3D%20%22{service}%22%20%7D"
+            },
+            {
+              "key": "name",
+              "label": "Root span"
+            },
+            {
+              "key": "took",
+              "label": "Took",
+              "unit": "ms"
+            },
+            {
+              "key": "error",
+              "label": "Failed",
+              "type": "check"
+            },
+            {
+              "key": "trace",
+              "label": "Trace",
+              "link": "/explore?kind=traces&trace={trace}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "functions",
+      "label": "Hottest functions",
+      "description": "The functions each service's profiles spend most in lately, by itself (self) and with what it calls (total)",
+      "size": [
+        6,
+        4
+      ],
+      "min": [
+        3,
+        2
+      ],
+      "layout": [
+        {
+          "element": "table",
+          "rows": "records:functions",
+          "empty": "No profiles lately",
+          "columns": [
+            {
+              "key": "service",
+              "label": "Service",
+              "link": "/explore?kind=profiles&q=%7Bservice_name%3D%22{service}%22%7D"
+            },
+            {
+              "key": "profile",
+              "label": "Profile"
+            },
+            {
+              "key": "function",
+              "label": "Function"
+            },
+            {
+              "key": "self",
+              "label": "Self",
+              "unit": "%"
+            },
+            {
+              "key": "total",
+              "label": "Total",
+              "unit": "%"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "flame",
+      "label": "Flame graph",
+      "description": "Where each service's profiles spend their time lately, as a flame graph: pick the service and the kind of profile",
+      "size": [
+        8,
+        5
+      ],
+      "min": [
+        4,
+        3
+      ],
+      "choices": [
+        {
+          "key": "service",
+          "label": "Service",
+          "from": "records:flames",
+          "value": "service"
+        },
+        {
+          "key": "profile",
+          "label": "Profile",
+          "from": "records:flames",
+          "value": "profile"
+        }
+      ],
+      "layout": [
+        {
+          "element": "flame",
+          "rows": "records:flames",
+          "where": {
+            "service": "{opt.service}",
+            "profile": "{opt.profile}"
+          },
+          "value": "tree",
+          "icicle": true
+        }
+      ]
+    },
+    {
+      "name": "refused",
+      "label": "Refused requests",
+      "description": "The latest pushes it refused: from where, what they asked and why",
+      "size": [
+        8,
+        3
+      ],
+      "min": [
+        3,
+        2
+      ],
+      "layout": [
+        {
+          "element": "table",
+          "rows": "records:refused",
+          "empty": "Nothing refused",
+          "columns": [
+            {
+              "key": "t",
+              "label": "When",
+              "type": "time"
+            },
+            {
+              "key": "from",
+              "label": "From"
+            },
+            {
+              "key": "via",
+              "label": "Over"
+            },
+            {
+              "key": "what",
+              "label": "Request"
+            },
+            {
+              "key": "status",
+              "label": "Status"
+            },
+            {
+              "key": "why",
+              "label": "Why"
+            }
+          ]
+        }
+      ]
+    }
   ]
 }
