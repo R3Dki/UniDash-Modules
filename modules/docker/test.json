@@ -1,6 +1,553 @@
 {
+  "settings": {
+    "socket": "{socket}",
+    "every": "1"
+  },
+  "socket": {
+    "GET /info": {
+      "Name": "box",
+      "ServerVersion": "27.1.0",
+      "OperatingSystem": "Debian GNU/Linux 13",
+      "KernelVersion": "6.12",
+      "Architecture": "x86_64",
+      "NCPU": 4,
+      "MemTotal": 8000000000,
+      "Containers": 2,
+      "ContainersRunning": 1,
+      "ContainersStopped": 1,
+      "Images": 2,
+      "Driver": "overlay2"
+    },
+    "GET /version": {
+      "Version": "27.1.0",
+      "ApiVersion": "1.46",
+      "Platform": {
+        "Name": "Docker Engine - Community"
+      }
+    },
+    "GET /containers/json": [
+      {
+        "Id": "aaa111222333444",
+        "Names": [
+          "/web"
+        ],
+        "Image": "nginx:latest",
+        "ImageID": "sha256:img1",
+        "Created": 1796000000,
+        "State": "running",
+        "Ports": [
+          {
+            "IP": "0.0.0.0",
+            "PrivatePort": 80,
+            "PublicPort": 8080,
+            "Type": "tcp"
+          }
+        ],
+        "Labels": {
+          "com.docker.compose.project": "shop",
+          "com.docker.compose.service": "web",
+          "com.docker.compose.project.working_dir": "/nonexistent/shop",
+          "com.docker.compose.project.config_files": "/nonexistent/shop/compose.yaml"
+        }
+      },
+      {
+        "Id": "bbb111222333444",
+        "Names": [
+          "/backup"
+        ],
+        "Image": "alpine:3",
+        "ImageID": "sha256:img2",
+        "Created": 1796000001,
+        "State": "exited",
+        "Labels": {}
+      }
+    ],
+    "GET /containers/*/json": {
+      "Id": "aaa111222333444",
+      "Name": "/web",
+      "Image": "sha256:img1",
+      "RestartCount": 2,
+      "State": {
+        "Running": true,
+        "ExitCode": 0,
+        "StartedAt": "2026-12-01T10:00:00Z",
+        "FinishedAt": "0001-01-01T00:00:00Z",
+        "Health": {
+          "Status": "healthy"
+        }
+      },
+      "HostConfig": {
+        "RestartPolicy": {
+          "Name": "unless-stopped"
+        }
+      },
+      "Mounts": [
+        {
+          "Type": "volume",
+          "Name": "shop_data",
+          "Source": "/var/lib/docker/volumes/shop_data/_data",
+          "Destination": "/data",
+          "RW": true
+        }
+      ],
+      "NetworkSettings": {
+        "Networks": {
+          "shop_default": {
+            "IPAddress": "172.18.0.2"
+          }
+        }
+      },
+      "Config": {
+        "Image": "nginx:latest",
+        "Cmd": [
+          "nginx",
+          "-g",
+          "daemon off;"
+        ],
+        "Entrypoint": [
+          "/docker-entrypoint.sh"
+        ]
+      }
+    },
+    "GET /containers/*/stats": {
+      "cpu_stats": {
+        "cpu_usage": {
+          "total_usage": 5000000000
+        },
+        "system_cpu_usage": 80000000000,
+        "online_cpus": 4
+      },
+      "memory_stats": {
+        "usage": 52428800,
+        "limit": 1073741824,
+        "stats": {
+          "inactive_file": 4194304
+        }
+      },
+      "networks": {
+        "eth0": {
+          "rx_bytes": 123456,
+          "tx_bytes": 65432
+        }
+      },
+      "blkio_stats": {
+        "io_service_bytes_recursive": [
+          {
+            "op": "read",
+            "value": 4096
+          },
+          {
+            "op": "write",
+            "value": 8192
+          }
+        ]
+      },
+      "pids_stats": {
+        "current": 3
+      }
+    },
+    "GET /images/json": [
+      {
+        "Id": "sha256:img1",
+        "RepoTags": [
+          "nginx:latest"
+        ],
+        "Size": 192000000,
+        "Created": 1795000000
+      },
+      {
+        "Id": "sha256:img2",
+        "RepoTags": [
+          "alpine:3"
+        ],
+        "Size": 8000000,
+        "Created": 1795000001
+      },
+      {
+        "Id": "sha256:img3",
+        "RepoTags": [
+          "<none>:<none>"
+        ],
+        "Size": 1000,
+        "Created": 1790000000
+      }
+    ],
+    "GET /volumes": {
+      "Volumes": [
+        {
+          "Name": "shop_data",
+          "Driver": "local",
+          "Mountpoint": "/var/lib/docker/volumes/shop_data/_data",
+          "Labels": {
+            "com.docker.compose.project": "shop"
+          }
+        }
+      ]
+    },
+    "GET /networks": [
+      {
+        "Id": "n1",
+        "Name": "shop_default",
+        "Driver": "bridge",
+        "Scope": "local",
+        "IPAM": {
+          "Config": [
+            {
+              "Subnet": "172.18.0.0/16"
+            }
+          ]
+        },
+        "Labels": {
+          "com.docker.compose.project": "shop"
+        }
+      },
+      {
+        "Id": "n0",
+        "Name": "bridge",
+        "Driver": "bridge",
+        "Scope": "local"
+      }
+    ],
+    "GET /events": {
+      "Type": "container",
+      "Action": "die",
+      "Actor": {
+        "ID": "bbb111222333444",
+        "Attributes": {
+          "name": "backup",
+          "image": "alpine:3",
+          "exitCode": "1"
+        }
+      },
+      "time": 1796000100
+    },
+    "POST /containers/*/start": null,
+    "POST /containers/*/stop": null,
+    "POST /containers/*/restart": null,
+    "POST /containers/*/kill": null,
+    "POST /containers/*/pause": null,
+    "POST /containers/*/unpause": null,
+    "DELETE /containers/*": null,
+    "POST /images/create": {
+      "status": "Image is up to date for nginx:latest"
+    },
+    "GET /images/*/json": {
+      "Id": "sha256:img1"
+    },
+    "DELETE /images/*": [
+      {
+        "Untagged": "alpine:3"
+      },
+      {
+        "Deleted": "sha256:img2"
+      }
+    ],
+    "POST /images/prune": {
+      "ImagesDeleted": [
+        {
+          "Deleted": "sha256:img3"
+        }
+      ],
+      "SpaceReclaimed": 1000
+    },
+    "POST /volumes/prune": {
+      "VolumesDeleted": [],
+      "SpaceReclaimed": 0
+    },
+    "POST /networks/prune": {
+      "NetworksDeleted": [
+        "old_default"
+      ]
+    },
+    "POST /containers/*/exec": {
+      "Id": "ex1"
+    },
+    "POST /exec/*/start": "total 0\ndrwxr-xr-x 1 root root 0 Dec  1 10:00 data",
+    "GET /exec/*/json": {
+      "ExitCode": 0
+    }
+  },
   "cases": [
-    { "name": "says when the socket isn't there", "settings": { "socket": "unix:///nonexistent/docker.sock" }, "for": "5s",
-      "expect": { "error": "no Docker or Podman socket at /nonexistent/docker.sock" } }
+    {
+      "name": "says when the socket isn't there",
+      "settings": {
+        "socket": "unix:///nonexistent/docker.sock"
+      },
+      "for": "5s",
+      "expect": {
+        "error": "no Docker or Podman socket at /nonexistent/docker.sock"
+      }
+    },
+    {
+      "name": "reads the containers, images, volumes, networks, projects and engine into records",
+      "for": "10s",
+      "expect": {
+        "records": {
+          "containers": 2,
+          "images": 3,
+          "volumes": 1,
+          "networks": 2,
+          "projects": 1,
+          "engine": 1
+        },
+        "values": {
+          "table": "stats",
+          "stats.0.container": "web",
+          "stats.0.pids": 3,
+          "totals.0.running": 1
+        }
+      },
+      "settings": {
+        "socket": "{socket}",
+        "every": "1"
+      }
+    },
+    {
+      "name": "writes the engine's events as log lines",
+      "for": "10s",
+      "expect": {
+        "values": {
+          "line": "backup: died (exit code 1)",
+          "level": "warn",
+          "labels.stream": "events",
+          "labels.container": "backup"
+        }
+      },
+      "settings": {
+        "socket": "{socket}",
+        "every": "1"
+      }
+    },
+    {
+      "name": "starts a container",
+      "action": "start",
+      "args": {
+        "id": "web"
+      },
+      "expect": {
+        "output": "^Started web$"
+      },
+      "settings": {
+        "socket": "{socket}",
+        "every": "1"
+      }
+    },
+    {
+      "name": "stops a container",
+      "action": "stop",
+      "args": {
+        "id": "web"
+      },
+      "expect": {
+        "output": "^Stopped web$"
+      },
+      "settings": {
+        "socket": "{socket}",
+        "every": "1"
+      }
+    },
+    {
+      "name": "restarts a container",
+      "action": "restart",
+      "args": {
+        "id": "web"
+      },
+      "expect": {
+        "output": "^Restarted web$"
+      },
+      "settings": {
+        "socket": "{socket}",
+        "every": "1"
+      }
+    },
+    {
+      "name": "pauses a container",
+      "action": "pause",
+      "args": {
+        "id": "web"
+      },
+      "expect": {
+        "output": "^Paused web$"
+      },
+      "settings": {
+        "socket": "{socket}",
+        "every": "1"
+      }
+    },
+    {
+      "name": "unpauses a container",
+      "action": "unpause",
+      "args": {
+        "id": "web"
+      },
+      "expect": {
+        "output": "^Unpaused web$"
+      },
+      "settings": {
+        "socket": "{socket}",
+        "every": "1"
+      }
+    },
+    {
+      "name": "kills a container",
+      "action": "kill",
+      "args": {
+        "id": "web"
+      },
+      "expect": {
+        "output": "^Killed web$"
+      },
+      "settings": {
+        "socket": "{socket}",
+        "every": "1"
+      }
+    },
+    {
+      "name": "removes a container, keeping its volumes",
+      "action": "remove",
+      "args": {
+        "id": "web"
+      },
+      "expect": {
+        "output": "^Removed web \\(its volumes are still there\\)$"
+      },
+      "settings": {
+        "socket": "{socket}",
+        "every": "1"
+      }
+    },
+    {
+      "name": "says when a container is up to date",
+      "action": "update",
+      "args": {
+        "id": "web"
+      },
+      "expect": {
+        "output": "^web is up to date \\(nginx:latest\\)$"
+      },
+      "settings": {
+        "socket": "{socket}",
+        "every": "1"
+      }
+    },
+    {
+      "name": "removes an image",
+      "action": "remove-image",
+      "args": {
+        "id": "sha256:img2"
+      },
+      "expect": {
+        "output": "^Removed image sha256:img2 \\(1 layers deleted\\)$"
+      },
+      "settings": {
+        "socket": "{socket}",
+        "every": "1"
+      }
+    },
+    {
+      "name": "prunes unused images",
+      "action": "prune-images",
+      "args": {},
+      "expect": {
+        "output": "^Removed 1 unused images, 0.0 MB freed$"
+      },
+      "settings": {
+        "socket": "{socket}",
+        "every": "1"
+      }
+    },
+    {
+      "name": "prunes unused volumes",
+      "action": "prune-volumes",
+      "args": {},
+      "expect": {
+        "output": "^Removed 0 unused volumes$"
+      },
+      "settings": {
+        "socket": "{socket}",
+        "every": "1"
+      }
+    },
+    {
+      "name": "prunes unused networks",
+      "action": "prune-networks",
+      "args": {},
+      "expect": {
+        "output": "^Removed 1 unused networks$"
+      },
+      "settings": {
+        "socket": "{socket}",
+        "every": "1"
+      }
+    },
+    {
+      "name": "runs a command in a container",
+      "action": "exec",
+      "args": {
+        "id": "web",
+        "cmd": "ls -l /"
+      },
+      "expect": {
+        "output": "drwxr-xr-x 1 root root 0 Dec  1 10:00 data"
+      },
+      "settings": {
+        "socket": "{socket}",
+        "every": "1"
+      }
+    },
+    {
+      "name": "needs a command to run",
+      "action": "exec",
+      "args": {
+        "id": "web"
+      },
+      "expect": {
+        "error": "what should it run"
+      },
+      "settings": {
+        "socket": "{socket}",
+        "every": "1"
+      }
+    },
+    {
+      "name": "needs a container",
+      "action": "stop",
+      "args": {},
+      "expect": {
+        "error": "which container"
+      },
+      "settings": {
+        "socket": "{socket}",
+        "every": "1"
+      }
+    },
+    {
+      "name": "says when a compose project's files aren't here",
+      "action": "compose-up",
+      "args": {
+        "project": "shop"
+      },
+      "expect": {
+        "error": "isn't there|no docker compose or podman compose"
+      },
+      "settings": {
+        "socket": "{socket}",
+        "every": "1"
+      }
+    },
+    {
+      "name": "opens a shell only as a terminal",
+      "action": "shell",
+      "args": {
+        "id": "web"
+      },
+      "expect": {
+        "error": "opens a terminal"
+      },
+      "settings": {
+        "socket": "{socket}",
+        "every": "1"
+      }
+    }
   ]
 }

@@ -1,10 +1,12 @@
 #!/bin/sh
-# Follows every running container's logs through the Docker or Podman API, with the follower built into
-# unidash (see "unidash docker-logs"). It keeps each container's last time in $UNIDASH_STATE, so a
-# restart doesn't repeat lines.
+# No argument: follows the containers' logs and the engine's events, and reads the containers, images, volumes,
+# networks, compose projects and stats every few seconds ("unidash docker watch"). An argument: one of the module's
+# actions, with its arguments as ARG_* ("unidash docker <action>"). Both are built into unidash, and take the socket
+# from $SETTING_SOCKET.
 set -eu
-set --
+if [ $# -gt 0 ]; then exec "$UNIDASH_BIN" docker "$1"; fi
 [ -z "${UNIDASH_STATE:-}" ] || set -- "$@" -state "$UNIDASH_STATE"
 [ -z "${SETTING_SOCKET:-}" ] || set -- "$@" -socket "$SETTING_SOCKET"
 [ -z "${SETTING_SINCE:-}" ] || set -- "$@" -since "$SETTING_SINCE"
-exec "$UNIDASH_BIN" docker-logs "$@"
+[ -z "${SETTING_EVERY:-}" ] || set -- "$@" -every "${SETTING_EVERY}s"
+exec "$UNIDASH_BIN" docker watch "$@"

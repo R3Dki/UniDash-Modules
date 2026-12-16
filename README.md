@@ -6,7 +6,7 @@ Modules for [UniDash](http://192.168.1.51:3000/tony/UniDash). Each folder in `mo
 
 ```
 modules/
-  docker/      Docker and Podman container logs
+  docker/      Docker and Podman containers: logs, events, state, stats; start, update, compose, exec and a shell
   files/       log files, through rotation, with multi-line entries
   influxdb/    InfluxDB queries: Flux, InfluxQL and SQL
   jaeger/      Jaeger spans: Thrift over UDP and HTTP, and gRPC
@@ -39,7 +39,7 @@ Modules with a program of their own (`system`, `netmap`, `weather`, `notify`, `l
 
 | Module | Runs on | Can | Needs |
 |---|---|---|---|
-| `docker` | server and agents | read | a Docker or Podman socket |
+| `docker` | server and agents | control, shell | a Docker or Podman socket; compose for its compose actions |
 | `files` | server and agents | read | |
 | `influxdb` | server | network | |
 | `jaeger` | server | network | |

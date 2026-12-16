@@ -1,32 +1,1565 @@
 {
   "api": 1,
   "name": "Docker",
-  "version": "2.0.0",
-  "description": "Follows the logs of every Docker or Podman container into the log store, labeled by container, image and compose project, picking up containers as they start and carrying on where it stopped after a restart. Its widget shows the newest lines and how many of each level came over time, filtered by container, project, level and text.",
-  "capabilities": ["read"],
+  "version": "3.0.0",
+  "description": "Reads, follows and manages Docker or Podman containers: their logs into the log store, their state, health, ports and stats, images, volumes, networks, compose projects and the engine's events; starts, stops, updates and removes them, runs compose up and down, runs commands in them and opens a shell in the browser.",
+  "capabilities": [
+    "control",
+    "shell"
+  ],
   "keep": 500,
-  "size": [6, 5],
-  "min": [3, 3],
+  "size": [
+    6,
+    5
+  ],
+  "min": [
+    3,
+    3
+  ],
   "settings": [
-    { "key": "socket", "label": "API socket", "hint": "A path or unix://path. Empty finds it: /var/run/docker.sock, then rootless Docker's, Docker Desktop's (~/.docker/run, ~/.docker/desktop) and Podman's. UniDash needs permission to use it." },
-    { "key": "since", "label": "Past logs to take the first time", "hint": "Like 30m or 24h. Empty: containers it hasn't seen before start from now; ones it has seen carry on where they stopped." }
+    {
+      "key": "socket",
+      "label": "API socket",
+      "hint": "A path or unix://path. Empty finds it: /var/run/docker.sock, then rootless Docker's, Docker Desktop's (~/.docker/run, ~/.docker/desktop) and Podman's. UniDash needs permission to use it."
+    },
+    {
+      "key": "since",
+      "label": "Past logs to take the first time",
+      "hint": "Like 30m or 24h. Empty: containers it hasn't seen before start from now; ones it has seen carry on where they stopped."
+    },
+    {
+      "key": "every",
+      "label": "Seconds between readings",
+      "hint": "How often it reads the containers and their stats. Default 15"
+    }
+  ],
+  "actions": [
+    {
+      "name": "start",
+      "label": "Start"
+    },
+    {
+      "name": "stop",
+      "label": "Stop",
+      "confirm": true
+    },
+    {
+      "name": "restart",
+      "label": "Restart",
+      "confirm": true
+    },
+    {
+      "name": "pause",
+      "label": "Pause",
+      "confirm": true
+    },
+    {
+      "name": "unpause",
+      "label": "Unpause"
+    },
+    {
+      "name": "kill",
+      "label": "Kill",
+      "confirm": true
+    },
+    {
+      "name": "remove",
+      "label": "Remove container",
+      "confirm": true
+    },
+    {
+      "name": "update",
+      "label": "Update container",
+      "confirm": true
+    },
+    {
+      "name": "remove-image",
+      "label": "Remove image",
+      "confirm": true
+    },
+    {
+      "name": "prune-images",
+      "label": "Prune unused images",
+      "confirm": true
+    },
+    {
+      "name": "prune-volumes",
+      "label": "Prune unused volumes",
+      "confirm": true
+    },
+    {
+      "name": "prune-networks",
+      "label": "Prune unused networks",
+      "confirm": true
+    },
+    {
+      "name": "compose-up",
+      "label": "Compose up",
+      "confirm": true
+    },
+    {
+      "name": "compose-down",
+      "label": "Compose down",
+      "confirm": true
+    },
+    {
+      "name": "compose-restart",
+      "label": "Compose restart",
+      "confirm": true
+    },
+    {
+      "name": "compose-pull",
+      "label": "Compose pull"
+    },
+    {
+      "name": "exec",
+      "label": "Run a command"
+    },
+    {
+      "name": "shell",
+      "label": "Shell",
+      "terminal": true
+    }
   ],
   "logs": {
-    "labels": { "container": "", "image": "", "compose_project": "", "compose_service": "", "stream": "" }
+    "labels": {
+      "container": "",
+      "image": "",
+      "compose_project": "",
+      "compose_service": "",
+      "stream": ""
+    }
   },
-  "options": [
-    { "key": "show", "label": "Show", "options": [["both", "Counts and lines"], ["lines", "Lines"], ["counts", "Counts by level"]], "default": "both", "hint": "Counts are how many lines of each level came, as bars over the dashboard's time range" },
-    { "key": "lines", "label": "Lines", "options": [[100, "The last 100"], [500, "The last 500"], [1000, "The last 1,000"], [5000, "The last 5,000"]], "default": 500, "hint": "How many of the newest lines it keeps to scroll through" },
-    { "key": "level", "label": "Lowest level", "options": [["debug", "Everything"], ["info", "Info and up"], ["warn", "Warnings and errors"], ["error", "Errors"]], "default": "debug", "hint": "Each viewer can change it in the widget" }
-  ],
-  "choices": [
-    { "key": "container", "label": "Container", "from": "*", "value": "labels.container", "options": [["", "All containers"]], "default": "" },
-    { "key": "level", "label": "Level", "options": [["debug", "Everything"], ["info", "Info and up"], ["warn", "Warnings and errors"], ["error", "Errors"]], "default": "debug" },
-    { "key": "search", "label": "Search", "type": "text" },
-    { "key": "project", "label": "Compose project", "from": "*", "value": "labels.compose_project", "options": [["", "All projects"]], "default": "", "show": "menu" },
-    { "key": "machine", "label": "Machine", "from": "*", "value": "labels.agent", "options": [["", "All machines"]], "default": "", "show": "menu" }
-  ],
-  "layout": [
-    { "element": "logs", "source": ["agent", "container"], "where": { "agent": "{opt.machine}", "compose_project": "{opt.project}", "container": "{opt.container}" }, "level": "{opt.level}", "search": "{opt.search}", "limit": "{opt.lines}", "style": "{opt.show}" }
+  "tables": {
+    "stats": {
+      "from": "stats",
+      "columns": {
+        "container": "text",
+        "cpu": "real",
+        "mem": "int",
+        "mem_pct": "real",
+        "net_rx": "real",
+        "net_tx": "real",
+        "blk_r": "real",
+        "blk_w": "real",
+        "pids": "int"
+      }
+    },
+    "totals": {
+      "from": "totals",
+      "columns": {
+        "running": "int",
+        "stopped": "int",
+        "paused": "int",
+        "cpu": "real",
+        "mem": "int"
+      }
+    }
+  },
+  "history": {
+    "key": [
+      "stats/container"
+    ]
+  },
+  "records": {
+    "containers": {
+      "key": "name",
+      "columns": {
+        "name": "text",
+        "id": "text",
+        "image": "text",
+        "image_id": "text",
+        "state": "text",
+        "health": "text",
+        "exit_code": "int",
+        "oom": "bool",
+        "created": "int",
+        "started": "int",
+        "finished": "int",
+        "restarts": "int",
+        "restart_policy": "text",
+        "ports": "text",
+        "project": "text",
+        "service": "text",
+        "cmd": "text",
+        "networks": "text",
+        "mounts": "text",
+        "cpu": "real",
+        "mem": "int",
+        "mem_limit": "int",
+        "mem_pct": "real",
+        "net_rx": "real",
+        "net_tx": "real",
+        "blk_r": "real",
+        "blk_w": "real",
+        "pids": "int"
+      }
+    },
+    "images": {
+      "key": "id",
+      "columns": {
+        "id": "text",
+        "short": "text",
+        "tags": "text",
+        "size": "int",
+        "created": "int",
+        "dangling": "bool",
+        "containers": "int",
+        "in_use": "bool"
+      }
+    },
+    "volumes": {
+      "key": "name",
+      "columns": {
+        "name": "text",
+        "driver": "text",
+        "mountpoint": "text",
+        "created": "text",
+        "containers": "int",
+        "in_use": "bool",
+        "project": "text"
+      }
+    },
+    "networks": {
+      "key": "id",
+      "columns": {
+        "id": "text",
+        "name": "text",
+        "driver": "text",
+        "scope": "text",
+        "subnet": "text",
+        "containers": "int",
+        "project": "text"
+      }
+    },
+    "projects": {
+      "key": "name",
+      "columns": {
+        "name": "text",
+        "working_dir": "text",
+        "config_files": "text",
+        "services": "text",
+        "running": "int",
+        "total": "int",
+        "state": "text"
+      }
+    },
+    "engine": {
+      "key": "id",
+      "columns": {
+        "id": "text",
+        "name": "text",
+        "product": "text",
+        "version": "text",
+        "api": "text",
+        "os": "text",
+        "kernel": "text",
+        "arch": "text",
+        "cpus": "int",
+        "memory": "int",
+        "containers": "int",
+        "running": "int",
+        "paused": "int",
+        "stopped": "int",
+        "images": "int",
+        "volumes": "int",
+        "networks": "int",
+        "driver": "text",
+        "socket": "text",
+        "compose": "text"
+      }
+    }
+  },
+  "widgets": [
+    {
+      "name": "logs",
+      "label": "Logs",
+      "description": "The containers' newest lines and how many of each level came, filtered by container, project, level and text; on a card of every machine, all of them",
+      "options": [
+        {
+          "key": "show",
+          "label": "Show",
+          "options": [
+            [
+              "both",
+              "Counts and lines"
+            ],
+            [
+              "lines",
+              "Lines"
+            ],
+            [
+              "counts",
+              "Counts by level"
+            ]
+          ],
+          "default": "both",
+          "hint": "Counts are how many lines of each level came, as bars over the dashboard's time range"
+        },
+        {
+          "key": "lines",
+          "label": "Lines",
+          "options": [
+            [
+              100,
+              "The last 100"
+            ],
+            [
+              500,
+              "The last 500"
+            ],
+            [
+              1000,
+              "The last 1,000"
+            ],
+            [
+              5000,
+              "The last 5,000"
+            ]
+          ],
+          "default": 500,
+          "hint": "How many of the newest lines it keeps to scroll through"
+        },
+        {
+          "key": "level",
+          "label": "Lowest level",
+          "options": [
+            [
+              "debug",
+              "Everything"
+            ],
+            [
+              "info",
+              "Info and up"
+            ],
+            [
+              "warn",
+              "Warnings and errors"
+            ],
+            [
+              "error",
+              "Errors"
+            ]
+          ],
+          "default": "debug",
+          "hint": "Each viewer can change it in the widget"
+        }
+      ],
+      "choices": [
+        {
+          "key": "container",
+          "label": "Container",
+          "from": "*",
+          "value": "labels.container",
+          "options": [
+            [
+              "",
+              "All containers"
+            ]
+          ],
+          "default": ""
+        },
+        {
+          "key": "level",
+          "label": "Level",
+          "options": [
+            [
+              "debug",
+              "Everything"
+            ],
+            [
+              "info",
+              "Info and up"
+            ],
+            [
+              "warn",
+              "Warnings and errors"
+            ],
+            [
+              "error",
+              "Errors"
+            ]
+          ],
+          "default": "debug"
+        },
+        {
+          "key": "search",
+          "label": "Search",
+          "type": "text"
+        },
+        {
+          "key": "project",
+          "label": "Compose project",
+          "from": "*",
+          "value": "labels.compose_project",
+          "options": [
+            [
+              "",
+              "All projects"
+            ]
+          ],
+          "default": "",
+          "show": "menu"
+        },
+        {
+          "key": "machine",
+          "label": "Machine",
+          "from": "*",
+          "value": "labels.agent",
+          "options": [
+            [
+              "",
+              "All machines"
+            ]
+          ],
+          "default": "",
+          "show": "menu"
+        }
+      ],
+      "layout": [
+        {
+          "element": "logs",
+          "source": [
+            "agent",
+            "container"
+          ],
+          "where": {
+            "agent": "{opt.machine}",
+            "compose_project": "{opt.project}",
+            "container": "{opt.container}"
+          },
+          "level": "{opt.level}",
+          "search": "{opt.search}",
+          "limit": "{opt.lines}",
+          "style": "{opt.show}"
+        }
+      ]
+    },
+    {
+      "name": "containers",
+      "label": "Containers",
+      "description": "Every container with its state, health, CPU, memory, ports and uptime, and a menu to start, stop, update, open a shell in or remove each",
+      "size": [
+        8,
+        5
+      ],
+      "min": [
+        4,
+        3
+      ],
+      "options": [],
+      "choices": [
+        {
+          "key": "state",
+          "label": "State",
+          "options": [
+            [
+              "",
+              "All"
+            ],
+            [
+              "running",
+              "Running"
+            ],
+            [
+              "exited",
+              "Stopped"
+            ]
+          ],
+          "default": ""
+        },
+        {
+          "key": "project",
+          "label": "Compose project",
+          "show": "menu",
+          "from": "records:projects",
+          "value": "name",
+          "options": [
+            [
+              "",
+              "All projects"
+            ]
+          ],
+          "default": ""
+        }
+      ],
+      "layout": [
+        {
+          "element": "table",
+          "rows": "records:containers",
+          "where": {
+            "project": "{opt.project}",
+            "state": "{opt.state}"
+          },
+          "empty": "No containers",
+          "columns": [
+            {
+              "key": "state",
+              "label": "",
+              "type": "badge",
+              "map": {
+                "running": "Running",
+                "paused": "Paused",
+                "restarting": "Restarting",
+                "exited": "Stopped",
+                "created": "Created",
+                "dead": "Dead",
+                "removing": "Removing"
+              },
+              "tones": {
+                "running": "good",
+                "paused": "warn",
+                "restarting": "warn",
+                "exited": "off",
+                "created": "neutral",
+                "dead": "bad",
+                "removing": "warn"
+              }
+            },
+            {
+              "key": "name",
+              "label": "Container"
+            },
+            {
+              "key": "health",
+              "label": "Health",
+              "type": "badge",
+              "tones": {
+                "healthy": "good",
+                "unhealthy": "bad",
+                "starting": "warn",
+                "*": "off"
+              }
+            },
+            {
+              "key": "image",
+              "label": "Image"
+            },
+            {
+              "key": "cpu",
+              "label": "CPU",
+              "unit": "%"
+            },
+            {
+              "key": "mem",
+              "label": "Memory",
+              "format": "bytes"
+            },
+            {
+              "key": "ports",
+              "label": "Ports"
+            },
+            {
+              "key": "started",
+              "label": "Started",
+              "type": "time"
+            },
+            {
+              "key": "restarts",
+              "label": "Restarts"
+            },
+            {
+              "key": "project",
+              "label": "Project"
+            },
+            {
+              "label": "",
+              "menu": true,
+              "buttons": [
+                {
+                  "label": "Start",
+                  "action": "start",
+                  "args": {
+                    "id": "{name}"
+                  },
+                  "icon": "play",
+                  "when": {
+                    "state": [
+                      "exited",
+                      "created",
+                      "dead"
+                    ]
+                  }
+                },
+                {
+                  "label": "Stop",
+                  "action": "stop",
+                  "args": {
+                    "id": "{name}"
+                  },
+                  "icon": "stop",
+                  "confirm": "Stop {name}?",
+                  "when": {
+                    "state": [
+                      "running",
+                      "restarting"
+                    ]
+                  }
+                },
+                {
+                  "label": "Restart",
+                  "action": "restart",
+                  "args": {
+                    "id": "{name}"
+                  },
+                  "icon": "refresh",
+                  "confirm": "Restart {name}?",
+                  "when": {
+                    "state": "running"
+                  }
+                },
+                {
+                  "label": "Pause",
+                  "action": "pause",
+                  "args": {
+                    "id": "{name}"
+                  },
+                  "confirm": "Pause {name}? Its processes are frozen until it's unpaused.",
+                  "when": {
+                    "state": "running"
+                  }
+                },
+                {
+                  "label": "Unpause",
+                  "action": "unpause",
+                  "args": {
+                    "id": "{name}"
+                  },
+                  "when": {
+                    "state": "paused"
+                  }
+                },
+                {
+                  "label": "Shell",
+                  "action": "shell",
+                  "args": {
+                    "id": "{name}"
+                  },
+                  "icon": "terminal",
+                  "when": {
+                    "state": "running"
+                  }
+                },
+                {
+                  "label": "Update",
+                  "action": "update",
+                  "args": {
+                    "id": "{name}"
+                  },
+                  "icon": "download",
+                  "confirm": "Pull the newest {image} and make {name} again on it, with the same settings? It stops while that happens."
+                },
+                {
+                  "label": "Kill",
+                  "action": "kill",
+                  "args": {
+                    "id": "{name}"
+                  },
+                  "confirm": "Kill {name} at once, without letting it stop cleanly?",
+                  "tone": "bad",
+                  "when": {
+                    "state": "running"
+                  }
+                },
+                {
+                  "label": "Remove",
+                  "action": "remove",
+                  "args": {
+                    "id": "{name}"
+                  },
+                  "icon": "trash",
+                  "confirm": "Remove {name}? It's stopped first; its volumes stay.",
+                  "tone": "bad"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "container",
+      "label": "Container",
+      "description": "One container: its state, details, CPU, memory, network and disk over time, mounts, logs, and its buttons",
+      "size": [
+        6,
+        7
+      ],
+      "min": [
+        4,
+        5
+      ],
+      "options": [],
+      "choices": [
+        {
+          "key": "container",
+          "label": "Container",
+          "show": "menu",
+          "from": "records:containers",
+          "value": "name"
+        }
+      ],
+      "layout": [
+        {
+          "element": "empty",
+          "text": "Pick a container in the corner menu",
+          "when": {
+            "opt.container": [
+              "",
+              null
+            ]
+          }
+        },
+        {
+          "element": "col",
+          "when": "opt.container",
+          "items": [
+            {
+              "element": "row",
+              "items": [
+                {
+                  "element": "badge",
+                  "value": "records:containers/{opt.container}.state",
+                  "map": {
+                    "running": "Running",
+                    "paused": "Paused",
+                    "restarting": "Restarting",
+                    "exited": "Stopped",
+                    "created": "Created",
+                    "dead": "Dead",
+                    "removing": "Removing"
+                  },
+                  "tones": {
+                    "running": "good",
+                    "paused": "warn",
+                    "restarting": "warn",
+                    "exited": "off",
+                    "created": "neutral",
+                    "dead": "bad",
+                    "removing": "warn"
+                  }
+                },
+                {
+                  "element": "badge",
+                  "value": "records:containers/{opt.container}.health",
+                  "tones": {
+                    "healthy": "good",
+                    "unhealthy": "bad",
+                    "starting": "warn",
+                    "*": "off"
+                  },
+                  "when": "records:containers/{opt.container}.health"
+                },
+                {
+                  "element": "stat",
+                  "label": "CPU",
+                  "value": "records:containers/{opt.container}.cpu",
+                  "unit": "%"
+                },
+                {
+                  "element": "stat",
+                  "label": "Memory",
+                  "value": "records:containers/{opt.container}.mem",
+                  "format": "bytes"
+                },
+                {
+                  "element": "stat",
+                  "label": "Restarts",
+                  "value": "records:containers/{opt.container}.restarts"
+                }
+              ]
+            },
+            {
+              "element": "table",
+              "rows": "records:containers",
+              "where": {
+                "name": "{opt.container}"
+              },
+              "columns": [
+                {
+                  "key": "image",
+                  "label": "Image"
+                },
+                {
+                  "key": "ports",
+                  "label": "Ports"
+                },
+                {
+                  "key": "started",
+                  "label": "Started",
+                  "type": "time"
+                },
+                {
+                  "key": "restart_policy",
+                  "label": "Restart policy"
+                },
+                {
+                  "key": "project",
+                  "label": "Project"
+                },
+                {
+                  "key": "service",
+                  "label": "Service"
+                }
+              ]
+            },
+            {
+              "element": "table",
+              "rows": "records:containers",
+              "where": {
+                "name": "{opt.container}"
+              },
+              "columns": [
+                {
+                  "key": "cmd",
+                  "label": "Command"
+                },
+                {
+                  "key": "networks",
+                  "label": "Networks"
+                },
+                {
+                  "key": "exit_code",
+                  "label": "Last exit code"
+                },
+                {
+                  "key": "oom",
+                  "label": "Out of memory",
+                  "type": "check"
+                },
+                {
+                  "key": "mounts",
+                  "label": "Mounts"
+                }
+              ]
+            },
+            {
+              "element": "tabs",
+              "items": [
+                {
+                  "element": "chart",
+                  "label": "CPU",
+                  "series": [
+                    {
+                      "key": "stats/cpu",
+                      "where": {
+                        "container": "{opt.container}"
+                      },
+                      "label": "CPU"
+                    }
+                  ],
+                  "unit": "%",
+                  "min": 0
+                },
+                {
+                  "element": "chart",
+                  "label": "Memory",
+                  "series": [
+                    {
+                      "key": "stats/mem",
+                      "where": {
+                        "container": "{opt.container}"
+                      },
+                      "label": "Memory"
+                    }
+                  ],
+                  "min": 0
+                },
+                {
+                  "element": "chart",
+                  "label": "Network",
+                  "series": [
+                    {
+                      "key": "stats/net_rx",
+                      "where": {
+                        "container": "{opt.container}"
+                      },
+                      "label": "Received"
+                    },
+                    {
+                      "key": "stats/net_tx",
+                      "where": {
+                        "container": "{opt.container}"
+                      },
+                      "label": "Sent",
+                      "below": true
+                    }
+                  ]
+                },
+                {
+                  "element": "chart",
+                  "label": "Disk",
+                  "series": [
+                    {
+                      "key": "stats/blk_r",
+                      "where": {
+                        "container": "{opt.container}"
+                      },
+                      "label": "Read"
+                    },
+                    {
+                      "key": "stats/blk_w",
+                      "where": {
+                        "container": "{opt.container}"
+                      },
+                      "label": "Written",
+                      "below": true
+                    }
+                  ]
+                },
+                {
+                  "element": "logs",
+                  "label": "Logs",
+                  "where": {
+                    "container": "{opt.container}"
+                  },
+                  "limit": 500
+                }
+              ]
+            },
+            {
+              "element": "row",
+              "items": [
+                {
+                  "element": "button",
+                  "label": "Start",
+                  "action": "start",
+                  "args": {
+                    "id": "{opt.container}"
+                  },
+                  "icon": "play",
+                  "small": true,
+                  "when": {
+                    "records:containers/{opt.container}.state": [
+                      "exited",
+                      "created",
+                      "dead"
+                    ]
+                  }
+                },
+                {
+                  "element": "button",
+                  "label": "Stop",
+                  "action": "stop",
+                  "args": {
+                    "id": "{opt.container}"
+                  },
+                  "icon": "stop",
+                  "small": true,
+                  "confirm": "Stop {opt.container}?",
+                  "when": {
+                    "records:containers/{opt.container}.state": [
+                      "running",
+                      "restarting"
+                    ]
+                  }
+                },
+                {
+                  "element": "button",
+                  "label": "Restart",
+                  "action": "restart",
+                  "args": {
+                    "id": "{opt.container}"
+                  },
+                  "icon": "refresh",
+                  "small": true,
+                  "confirm": "Restart {opt.container}?",
+                  "when": {
+                    "records:containers/{opt.container}.state": "running"
+                  }
+                },
+                {
+                  "element": "button",
+                  "label": "Pause",
+                  "action": "pause",
+                  "args": {
+                    "id": "{opt.container}"
+                  },
+                  "small": true,
+                  "confirm": "Pause {opt.container}?",
+                  "when": {
+                    "records:containers/{opt.container}.state": "running"
+                  }
+                },
+                {
+                  "element": "button",
+                  "label": "Unpause",
+                  "action": "unpause",
+                  "args": {
+                    "id": "{opt.container}"
+                  },
+                  "small": true,
+                  "when": {
+                    "records:containers/{opt.container}.state": "paused"
+                  }
+                },
+                {
+                  "element": "button",
+                  "label": "Shell",
+                  "action": "shell",
+                  "args": {
+                    "id": "{opt.container}"
+                  },
+                  "icon": "terminal",
+                  "small": true,
+                  "when": {
+                    "records:containers/{opt.container}.state": "running"
+                  }
+                },
+                {
+                  "element": "button",
+                  "label": "Update",
+                  "action": "update",
+                  "args": {
+                    "id": "{opt.container}"
+                  },
+                  "icon": "download",
+                  "small": true,
+                  "confirm": "Pull the newest image and make {opt.container} again on it, with the same settings?"
+                },
+                {
+                  "element": "button",
+                  "label": "Kill",
+                  "action": "kill",
+                  "args": {
+                    "id": "{opt.container}"
+                  },
+                  "small": true,
+                  "tone": "bad",
+                  "confirm": "Kill {opt.container} at once?",
+                  "when": {
+                    "records:containers/{opt.container}.state": "running"
+                  }
+                },
+                {
+                  "element": "button",
+                  "label": "Remove",
+                  "action": "remove",
+                  "args": {
+                    "id": "{opt.container}"
+                  },
+                  "icon": "trash",
+                  "small": true,
+                  "tone": "bad",
+                  "confirm": "Remove {opt.container}? Its volumes stay."
+                }
+              ]
+            },
+            {
+              "element": "row",
+              "when": {
+                "records:containers/{opt.container}.state": "running"
+              },
+              "items": [
+                {
+                  "element": "input",
+                  "arg": "cmd",
+                  "placeholder": "A command to run in it, like ls -la /"
+                },
+                {
+                  "element": "button",
+                  "label": "Run",
+                  "action": "exec",
+                  "args": {
+                    "id": "{opt.container}"
+                  },
+                  "icon": "play",
+                  "small": true
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "projects",
+      "label": "Compose projects",
+      "description": "Each compose project's containers, with up, pull, restart and down",
+      "size": [
+        8,
+        3
+      ],
+      "min": [
+        4,
+        2
+      ],
+      "options": [],
+      "choices": [],
+      "layout": [
+        {
+          "element": "table",
+          "rows": "records:projects",
+          "empty": "No compose projects",
+          "columns": [
+            {
+              "key": "state",
+              "label": "",
+              "type": "badge",
+              "map": {
+                "running": "Running",
+                "stopped": "Stopped",
+                "partly running": "Partly"
+              },
+              "tones": {
+                "running": "good",
+                "stopped": "off",
+                "partly running": "warn"
+              }
+            },
+            {
+              "key": "name",
+              "label": "Project"
+            },
+            {
+              "key": "running",
+              "label": "Running"
+            },
+            {
+              "key": "total",
+              "label": "Containers"
+            },
+            {
+              "key": "services",
+              "label": "Services"
+            },
+            {
+              "key": "working_dir",
+              "label": "Folder"
+            },
+            {
+              "label": "",
+              "buttons": [
+                {
+                  "label": "Up",
+                  "action": "compose-up",
+                  "args": {
+                    "project": "{name}"
+                  },
+                  "icon": "play",
+                  "small": true,
+                  "confirm": "Compose up {name}? Containers whose settings or image changed are made again."
+                }
+              ]
+            },
+            {
+              "label": "",
+              "menu": true,
+              "buttons": [
+                {
+                  "label": "Pull",
+                  "action": "compose-pull",
+                  "args": {
+                    "project": "{name}"
+                  },
+                  "icon": "download"
+                },
+                {
+                  "label": "Restart",
+                  "action": "compose-restart",
+                  "args": {
+                    "project": "{name}"
+                  },
+                  "icon": "refresh",
+                  "confirm": "Restart every container of {name}?"
+                },
+                {
+                  "label": "Down",
+                  "action": "compose-down",
+                  "args": {
+                    "project": "{name}"
+                  },
+                  "icon": "stop",
+                  "tone": "bad",
+                  "confirm": "Compose down {name}? Its containers and networks are removed; volumes stay."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "images",
+      "label": "Images, volumes and networks",
+      "description": "What takes space, what's in use, and pruning what isn't",
+      "size": [
+        8,
+        5
+      ],
+      "min": [
+        4,
+        3
+      ],
+      "options": [],
+      "choices": [
+        {
+          "key": "used",
+          "label": "Images",
+          "options": [
+            [
+              "",
+              "All"
+            ],
+            [
+              "true",
+              "In use"
+            ],
+            [
+              "false",
+              "Unused"
+            ]
+          ],
+          "default": ""
+        }
+      ],
+      "layout": [
+        {
+          "element": "tabs",
+          "items": [
+            {
+              "element": "col",
+              "label": "Images",
+              "items": [
+                {
+                  "element": "row",
+                  "items": [
+                    {
+                      "element": "button",
+                      "label": "Prune unused images",
+                      "action": "prune-images",
+                      "icon": "trash",
+                      "small": true,
+                      "tone": "bad",
+                      "confirm": "Remove every image no container uses, tagged or not? They can be pulled again."
+                    }
+                  ]
+                },
+                {
+                  "element": "table",
+                  "rows": "records:images",
+                  "where": {
+                    "in_use": "{opt.used}"
+                  },
+                  "empty": "No images",
+                  "columns": [
+                    {
+                      "key": "tags",
+                      "label": "Image"
+                    },
+                    {
+                      "key": "short",
+                      "label": "Id"
+                    },
+                    {
+                      "key": "size",
+                      "label": "Size",
+                      "format": "bytes"
+                    },
+                    {
+                      "key": "created",
+                      "label": "Made",
+                      "type": "time"
+                    },
+                    {
+                      "key": "containers",
+                      "label": "Containers"
+                    },
+                    {
+                      "key": "dangling",
+                      "label": "Untagged",
+                      "type": "check"
+                    },
+                    {
+                      "label": "",
+                      "buttons": [
+                        {
+                          "label": "Remove",
+                          "action": "remove-image",
+                          "args": {
+                            "id": "{id}"
+                          },
+                          "icon": "trash",
+                          "small": true,
+                          "tone": "bad",
+                          "confirm": "Remove image {tags} ({short})?",
+                          "when": {
+                            "in_use": false
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "element": "col",
+              "label": "Volumes",
+              "items": [
+                {
+                  "element": "row",
+                  "items": [
+                    {
+                      "element": "button",
+                      "label": "Prune unused volumes",
+                      "action": "prune-volumes",
+                      "icon": "trash",
+                      "small": true,
+                      "tone": "bad",
+                      "confirm": "Delete the unused volumes the engine prunes (Docker: anonymous ones; Podman: all unused)? What's in them is gone for good."
+                    }
+                  ]
+                },
+                {
+                  "element": "table",
+                  "rows": "records:volumes",
+                  "empty": "No volumes",
+                  "columns": [
+                    {
+                      "key": "name",
+                      "label": "Volume"
+                    },
+                    {
+                      "key": "driver",
+                      "label": "Driver"
+                    },
+                    {
+                      "key": "containers",
+                      "label": "Containers"
+                    },
+                    {
+                      "key": "in_use",
+                      "label": "In use",
+                      "type": "check"
+                    },
+                    {
+                      "key": "project",
+                      "label": "Project"
+                    },
+                    {
+                      "key": "mountpoint",
+                      "label": "Where"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "element": "col",
+              "label": "Networks",
+              "items": [
+                {
+                  "element": "row",
+                  "items": [
+                    {
+                      "element": "button",
+                      "label": "Prune unused networks",
+                      "action": "prune-networks",
+                      "icon": "trash",
+                      "small": true,
+                      "tone": "bad",
+                      "confirm": "Remove every network no container uses?"
+                    }
+                  ]
+                },
+                {
+                  "element": "table",
+                  "rows": "records:networks",
+                  "empty": "No networks",
+                  "columns": [
+                    {
+                      "key": "name",
+                      "label": "Network"
+                    },
+                    {
+                      "key": "driver",
+                      "label": "Driver"
+                    },
+                    {
+                      "key": "subnet",
+                      "label": "Subnet"
+                    },
+                    {
+                      "key": "containers",
+                      "label": "Containers"
+                    },
+                    {
+                      "key": "project",
+                      "label": "Project"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "engine",
+      "label": "Engine",
+      "description": "The engine: how many containers run, its version, and all containers' CPU and memory over time",
+      "size": [
+        6,
+        5
+      ],
+      "min": [
+        3,
+        4
+      ],
+      "options": [],
+      "choices": [],
+      "layout": [
+        {
+          "element": "row",
+          "items": [
+            {
+              "element": "stat",
+              "label": "Running",
+              "value": "records:engine/engine.running"
+            },
+            {
+              "element": "stat",
+              "label": "Stopped",
+              "value": "records:engine/engine.stopped"
+            },
+            {
+              "element": "stat",
+              "label": "Paused",
+              "value": "records:engine/engine.paused"
+            },
+            {
+              "element": "stat",
+              "label": "Images",
+              "value": "records:engine/engine.images"
+            },
+            {
+              "element": "stat",
+              "label": "Volumes",
+              "value": "records:engine/engine.volumes"
+            }
+          ]
+        },
+        {
+          "element": "table",
+          "rows": "records:engine",
+          "columns": [
+            {
+              "key": "product",
+              "label": "Engine"
+            },
+            {
+              "key": "version",
+              "label": "Version"
+            },
+            {
+              "key": "os",
+              "label": "System"
+            },
+            {
+              "key": "cpus",
+              "label": "CPUs"
+            },
+            {
+              "key": "memory",
+              "label": "Memory",
+              "format": "bytes"
+            },
+            {
+              "key": "driver",
+              "label": "Storage"
+            },
+            {
+              "key": "compose",
+              "label": "Compose"
+            }
+          ]
+        },
+        {
+          "element": "chart",
+          "series": [
+            {
+              "key": "totals/cpu",
+              "label": "CPU of all containers"
+            }
+          ],
+          "unit": "%",
+          "min": 0
+        },
+        {
+          "element": "chart",
+          "series": [
+            {
+              "key": "stats/mem",
+              "each": "container",
+              "label": "{container}"
+            }
+          ],
+          "type": "area",
+          "stacked": true,
+          "min": 0
+        }
+      ]
+    },
+    {
+      "name": "events",
+      "label": "Events",
+      "description": "Containers starting, stopping, dying, running out of memory and changing health, images pulled; on a card of every machine, all of them",
+      "size": [
+        6,
+        4
+      ],
+      "min": [
+        3,
+        3
+      ],
+      "options": [],
+      "choices": [
+        {
+          "key": "container",
+          "label": "Container",
+          "from": "*",
+          "value": "labels.container",
+          "options": [
+            [
+              "",
+              "All containers"
+            ]
+          ],
+          "default": ""
+        },
+        {
+          "key": "machine",
+          "label": "Machine",
+          "from": "*",
+          "value": "labels.agent",
+          "options": [
+            [
+              "",
+              "All machines"
+            ]
+          ],
+          "default": "",
+          "show": "menu"
+        }
+      ],
+      "layout": [
+        {
+          "element": "logs",
+          "source": [
+            "agent",
+            "container"
+          ],
+          "where": {
+            "stream": "events",
+            "agent": "{opt.machine}",
+            "container": "{opt.container}"
+          },
+          "limit": 500,
+          "style": "lines"
+        }
+      ]
+    }
   ]
 }
