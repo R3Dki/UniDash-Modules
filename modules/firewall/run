@@ -1,0 +1,10 @@
+#!/bin/sh
+# No argument: reads the firewall, its log and its counters and prints what it passed and blocked every few seconds
+# ("unidash firewall watch"). An argument: one of the module's actions, its arguments as ARG_* ("unidash firewall
+# <action>"). Both are built into unidash and read the settings as SETTING_*.
+set -eu
+case "${1:-}" in
+"") exec "$UNIDASH_BIN" firewall watch ;;
+draft|patterns) exit 0 ;; # only who may write its drafts and patterns: nothing to run
+*) exec "$UNIDASH_BIN" firewall "$1" ;;
+esac

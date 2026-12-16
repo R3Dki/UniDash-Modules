@@ -1,0 +1,1560 @@
+{
+  "api": 1,
+  "name": "Firewall",
+  "version": "1.0.0",
+  "description": "What a firewall passes and blocks, where from on a world map, by port and interface, and its rules: listed, added, edited, moved, switched off and deleted, each change rolled back by itself unless confirmed. Linux (nftables, iptables, ufw) with an agent, OPNsense, pfSense (read-only), MikroTik, OpenWrt, and any firewall's syslog.",
+  "capabilities": [
+    "control",
+    "network"
+  ],
+  "keep": 60,
+  "size": [
+    6,
+    5
+  ],
+  "min": [
+    3,
+    3
+  ],
+  "settings": [
+    {
+      "key": "backend",
+      "label": "Firewall",
+      "options": [
+        "linux",
+        "nftables",
+        "iptables",
+        "ufw",
+        "syslog",
+        "opnsense",
+        "pfsense",
+        "mikrotik",
+        "openwrt"
+      ],
+      "hint": "linux finds which of ufw, iptables and nftables this machine uses. syslog listens for any firewall's log. The others talk to the device's API from here"
+    },
+    {
+      "key": "host",
+      "label": "Device address",
+      "hint": "OPNsense, pfSense, MikroTik and OpenWrt: like https://192.168.1.1 (OpenWrt's ubus: http://192.168.1.1)"
+    },
+    {
+      "key": "key",
+      "label": "API key",
+      "secret": true,
+      "hint": "OPNsense's key, or the pfSense REST API package's key"
+    },
+    {
+      "key": "secret",
+      "label": "API secret",
+      "secret": true,
+      "hint": "OPNsense's secret"
+    },
+    {
+      "key": "user",
+      "label": "User",
+      "hint": "MikroTik (default admin) or OpenWrt (default root): one with the firewall's rights"
+    },
+    {
+      "key": "password",
+      "label": "Password",
+      "secret": true,
+      "hint": "MikroTik's or OpenWrt's"
+    },
+    {
+      "key": "insecure",
+      "label": "Trust any certificate",
+      "options": [
+        "no",
+        "yes"
+      ],
+      "hint": "yes for a device with a self-signed certificate"
+    },
+    {
+      "key": "listen",
+      "label": "Syslog address",
+      "hint": "Where the syslog backend listens, UDP and TCP. Default :5514"
+    },
+    {
+      "key": "log",
+      "label": "Kernel log",
+      "hint": "Linux: where it reads what the firewall logs: auto (the journal, else ufw's log file, else /dev/kmsg), journal, kmsg, none, or a file's path"
+    },
+    {
+      "key": "logged",
+      "label": "Logged lines without a verdict",
+      "options": [
+        "blocked",
+        "passed"
+      ],
+      "hint": "What a logged packet whose prefix doesn't say ALLOW, BLOCK, DROP… was"
+    },
+    {
+      "key": "conntrack",
+      "label": "Connections",
+      "options": [
+        "yes",
+        "no"
+      ],
+      "hint": "Linux: count new connections from conntrack as passed traffic"
+    },
+    {
+      "key": "sudo",
+      "label": "Elevate",
+      "options": [
+        "yes",
+        "no"
+      ],
+      "hint": "Linux, not running as root: run nft, iptables and ufw through sudo -n (allow them in sudoers)"
+    },
+    {
+      "key": "protect",
+      "label": "Protect",
+      "lines": true,
+      "hint": "More that rules must never block unless forced: this machine's ports (22), addresses or networks (10.0.0.0/8), ADDRESS:PORT. UniDash's own connection is always protected"
+    },
+    {
+      "key": "confirm",
+      "label": "Seconds to confirm a change",
+      "hint": "A change rolls back by itself unless confirmed within this. Default 60 (OPNsense: at most 55)"
+    },
+    {
+      "key": "every",
+      "label": "Seconds between readings",
+      "hint": "Default 15"
+    },
+    {
+      "key": "rules_every",
+      "label": "Seconds between readings of the rules",
+      "hint": "Default 60"
+    },
+    {
+      "key": "window",
+      "label": "Seconds of traffic on the map",
+      "hint": "The map, places and top lists count the last this long. Default 3600"
+    }
+  ],
+  "actions": [
+    {
+      "name": "add",
+      "label": "Add a rule",
+      "confirm": true
+    },
+    {
+      "name": "edit",
+      "label": "Edit a rule",
+      "confirm": true
+    },
+    {
+      "name": "move",
+      "label": "Move a rule",
+      "confirm": true
+    },
+    {
+      "name": "enable",
+      "label": "Enable a rule",
+      "confirm": true
+    },
+    {
+      "name": "disable",
+      "label": "Disable a rule",
+      "confirm": true
+    },
+    {
+      "name": "delete",
+      "label": "Delete a rule",
+      "confirm": true
+    },
+    {
+      "name": "confirm",
+      "label": "Confirm the change"
+    },
+    {
+      "name": "rollback",
+      "label": "Roll back the change",
+      "confirm": true
+    },
+    {
+      "name": "draft",
+      "label": "Draft rules",
+      "hidden": true
+    },
+    {
+      "name": "patterns",
+      "label": "Edit syslog patterns",
+      "hidden": true
+    }
+  ],
+  "table": {
+    "passed": "int",
+    "blocked": "int",
+    "window_passed": "int",
+    "window_blocked": "int"
+  },
+  "tables": {
+    "ports": {
+      "from": "ports",
+      "columns": {
+        "name": "text",
+        "port": "int",
+        "proto": "text",
+        "now_passed": "int",
+        "now_blocked": "int"
+      }
+    },
+    "ifaces": {
+      "from": "ifaces",
+      "columns": {
+        "name": "text",
+        "rx": "real",
+        "tx": "real"
+      }
+    }
+  },
+  "history": {
+    "key": [
+      "ports/name",
+      "ifaces/name"
+    ]
+  },
+  "records": {
+    "rules": {
+      "key": "key",
+      "columns": {
+        "key": "text",
+        "id": "text",
+        "pos": "int",
+        "family": "text",
+        "table": "text",
+        "chain": "text",
+        "action": "text",
+        "proto": "text",
+        "src": "text",
+        "dst": "text",
+        "sport": "text",
+        "dport": "text",
+        "iface": "text",
+        "comment": "text",
+        "enabled": "bool",
+        "hits": "int",
+        "bytes": "int",
+        "text": "text",
+        "editable": "bool",
+        "protected": "bool",
+        "why": "text"
+      }
+    },
+    "drafts": {
+      "key": "id",
+      "write": "draft",
+      "columns": {
+        "id": "text",
+        "op": "text",
+        "target": "text",
+        "chain": "text",
+        "action": "text",
+        "proto": "text",
+        "src": "text",
+        "dst": "text",
+        "sport": "text",
+        "dport": "text",
+        "iface": "text",
+        "comment": "text",
+        "table": "text",
+        "family": "text",
+        "position": "text",
+        "force": "bool",
+        "diff": "text",
+        "problem": "text"
+      }
+    },
+    "patterns": {
+      "key": "id",
+      "write": "patterns",
+      "columns": {
+        "id": "text",
+        "name": "text",
+        "regex": "text",
+        "block": "text",
+        "verdict": "text",
+        "enabled": "bool"
+      }
+    }
+  },
+  "forms": {
+    "rule": {
+      "table": "drafts",
+      "title": "Rule",
+      "prefix": "d",
+      "fields": [
+        {
+          "key": "op",
+          "type": "select",
+          "label": "Change",
+          "options": [
+            [
+              "add",
+              "Add a rule"
+            ],
+            [
+              "edit",
+              "Edit a rule"
+            ]
+          ],
+          "default": "add"
+        },
+        {
+          "key": "target",
+          "type": "text",
+          "label": "Rule it edits",
+          "show": {
+            "op": "edit"
+          },
+          "required": true
+        },
+        {
+          "key": "chain",
+          "type": "text",
+          "label": "Chain",
+          "required": true,
+          "suggestions": [
+            "input",
+            "output",
+            "forward",
+            "INPUT",
+            "OUTPUT",
+            "FORWARD",
+            "wan-input",
+            "lan-wan-forward",
+            "wan",
+            "lan"
+          ],
+          "hint": "nftables and MikroTik: input, output, forward. iptables: INPUT… ufw: input or output. OPNsense: an interface (wan). OpenWrt: ZONE-input, SRC-DEST-forward, output"
+        },
+        {
+          "key": "action",
+          "type": "select",
+          "label": "Action",
+          "options": [
+            [
+              "accept",
+              "Accept"
+            ],
+            [
+              "drop",
+              "Drop"
+            ],
+            [
+              "reject",
+              "Reject"
+            ]
+          ],
+          "default": "drop",
+          "required": true
+        },
+        {
+          "key": "proto",
+          "type": "select",
+          "label": "Protocol",
+          "options": [
+            [
+              "",
+              "Any"
+            ],
+            [
+              "tcp",
+              "TCP"
+            ],
+            [
+              "udp",
+              "UDP"
+            ],
+            [
+              "icmp",
+              "ICMP"
+            ],
+            [
+              "icmpv6",
+              "ICMPv6"
+            ]
+          ],
+          "default": ""
+        },
+        {
+          "key": "src",
+          "type": "text",
+          "label": "From",
+          "placeholder": "any",
+          "hint": "An address or a network: 203.0.113.0/24"
+        },
+        {
+          "key": "sport",
+          "type": "text",
+          "label": "From ports",
+          "placeholder": "any",
+          "hint": "22, 80-443"
+        },
+        {
+          "key": "dst",
+          "type": "text",
+          "label": "To",
+          "placeholder": "any"
+        },
+        {
+          "key": "dport",
+          "type": "text",
+          "label": "To ports",
+          "placeholder": "any"
+        },
+        {
+          "key": "iface",
+          "type": "text",
+          "label": "Interface",
+          "placeholder": "any"
+        },
+        {
+          "key": "comment",
+          "type": "text",
+          "label": "Comment"
+        },
+        {
+          "key": "position",
+          "type": "select",
+          "label": "Where",
+          "options": [
+            [
+              "end",
+              "At the end"
+            ],
+            [
+              "top",
+              "At the top"
+            ]
+          ],
+          "default": "end",
+          "show": {
+            "op": "add"
+          }
+        },
+        {
+          "key": "table",
+          "type": "text",
+          "label": "Table",
+          "hint": "nftables and iptables: empty takes the first table with the chain"
+        },
+        {
+          "key": "family",
+          "type": "text",
+          "label": "Family",
+          "hint": "nftables: inet, ip, ip6. Empty: the chain's"
+        },
+        {
+          "key": "force",
+          "type": "bool",
+          "label": "Force: apply it even though it could block UniDash's own connection"
+        }
+      ]
+    },
+    "pattern": {
+      "table": "patterns",
+      "title": "Syslog pattern",
+      "prefix": "p",
+      "fields": [
+        {
+          "key": "name",
+          "type": "text",
+          "label": "Name",
+          "required": true
+        },
+        {
+          "key": "regex",
+          "type": "text",
+          "label": "Regular expression",
+          "mono": true,
+          "required": true,
+          "lines": 3,
+          "hint": "Go's syntax, with named groups: src (needed), dst, sport, dport, proto, iface, dir, rule, action. Like action=(?P<action>\\w+) src=(?P<src>[0-9.]+)"
+        },
+        {
+          "key": "block",
+          "type": "text",
+          "label": "Blocked when action matches",
+          "mono": true,
+          "hint": "Default: deny, drop, block, reject, refuse"
+        },
+        {
+          "key": "verdict",
+          "type": "select",
+          "label": "Without an action group",
+          "options": [
+            [
+              "blocked",
+              "Blocked"
+            ],
+            [
+              "passed",
+              "Passed"
+            ]
+          ],
+          "default": "blocked"
+        },
+        {
+          "key": "enabled",
+          "type": "bool",
+          "label": "On",
+          "default": true
+        }
+      ]
+    }
+  },
+  "layout": [
+    {
+      "element": "text",
+      "text": "{error}",
+      "tone": "bad",
+      "when": "error"
+    },
+    {
+      "element": "col",
+      "when": "pending",
+      "items": [
+        {
+          "element": "text",
+          "text": "Waiting to be confirmed: {pending.what}",
+          "tone": "warn"
+        },
+        {
+          "element": "text",
+          "text": "By {pending.by}. It rolls back by itself at {pending.deadline|time} unless confirmed.",
+          "muted": true
+        },
+        {
+          "element": "text",
+          "text": "{pending.diff}",
+          "mono": true
+        },
+        {
+          "element": "row",
+          "items": [
+            {
+              "element": "button",
+              "label": "Confirm the change",
+              "action": "confirm",
+              "tone": "accent",
+              "icon": "check"
+            },
+            {
+              "element": "button",
+              "label": "Roll back now",
+              "action": "rollback",
+              "tone": "bad",
+              "confirm": "Roll the change back now?"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "element": "row",
+      "items": [
+        {
+          "element": "stat",
+          "label": "Blocked",
+          "value": "window_blocked",
+          "tone": "bad"
+        },
+        {
+          "element": "stat",
+          "label": "Passed",
+          "value": "window_passed",
+          "tone": "good"
+        },
+        {
+          "element": "stat",
+          "label": "Rules",
+          "value": "rules"
+        }
+      ]
+    },
+    {
+      "element": "chart",
+      "type": "bar",
+      "stacked": true,
+      "series": [
+        {
+          "key": "blocked",
+          "label": "Blocked",
+          "tone": "bad"
+        },
+        {
+          "key": "passed",
+          "label": "Passed",
+          "tone": "good"
+        }
+      ]
+    },
+    {
+      "element": "text",
+      "text": "{backend}: {read_only}",
+      "muted": true,
+      "when": "read_only"
+    }
+  ],
+  "widgets": [
+    {
+      "name": "overview",
+      "label": "Firewall",
+      "description": "Blocked and passed over the last hour and over time, a change waiting to be confirmed, and what's wrong"
+    },
+    {
+      "name": "map",
+      "label": "Traffic map",
+      "description": "Where traffic comes from and goes to on the world map, as points, areas or countries, blocked, passed or both, for some ports",
+      "size": [
+        8,
+        5
+      ],
+      "min": [
+        4,
+        3
+      ],
+      "choices": [
+        {
+          "key": "view",
+          "label": "View",
+          "options": [
+            [
+              "points",
+              "Places"
+            ],
+            [
+              "areas",
+              "Areas"
+            ],
+            [
+              "countries",
+              "Countries"
+            ]
+          ],
+          "default": "points"
+        },
+        {
+          "key": "verdict",
+          "label": "Traffic",
+          "options": [
+            [
+              "value",
+              "All"
+            ],
+            [
+              "blocked",
+              "Blocked"
+            ],
+            [
+              "passed",
+              "Passed"
+            ]
+          ],
+          "default": "value"
+        },
+        {
+          "key": "ports",
+          "label": "Ports",
+          "type": "text",
+          "hint": "A port or a range, or several: 22, 80-443, 8000-8100. Empty: every port"
+        }
+      ],
+      "layout": [
+        {
+          "element": "text",
+          "text": "{error}",
+          "tone": "bad",
+          "when": "error"
+        },
+        {
+          "element": "text",
+          "text": "IP places are off: a server admin turns them on in Server settings → IP places, to put the traffic on the map.",
+          "muted": true,
+          "when": {
+            "places_ready": false
+          }
+        },
+        {
+          "element": "worldMap",
+          "rows": "flows",
+          "where": {
+            "port": {
+              "ports": "{opt.ports}"
+            }
+          },
+          "value": "{opt.verdict}",
+          "credit": "IP geolocation by DB-IP",
+          "creditLink": "https://db-ip.com",
+          "when": {
+            "opt.view": "points"
+          }
+        },
+        {
+          "element": "worldMap",
+          "rows": "flows",
+          "where": {
+            "port": {
+              "ports": "{opt.ports}"
+            }
+          },
+          "value": "{opt.verdict}",
+          "area": 5,
+          "credit": "IP geolocation by DB-IP",
+          "creditLink": "https://db-ip.com",
+          "when": {
+            "opt.view": "areas"
+          }
+        },
+        {
+          "element": "worldMap",
+          "rows": "flows",
+          "where": {
+            "port": {
+              "ports": "{opt.ports}"
+            }
+          },
+          "value": "{opt.verdict}",
+          "region": "country",
+          "credit": "IP geolocation by DB-IP",
+          "creditLink": "https://db-ip.com",
+          "when": {
+            "opt.view": "countries"
+          }
+        }
+      ]
+    },
+    {
+      "name": "places",
+      "label": "Ports by place",
+      "description": "Each place with its ports, passed and blocked, for some ports",
+      "choices": [
+        {
+          "key": "ports",
+          "label": "Ports",
+          "type": "text",
+          "hint": "A port or a range, or several: 22, 80-443, 8000-8100. Empty: every port"
+        }
+      ],
+      "layout": [
+        {
+          "element": "text",
+          "text": "{error}",
+          "tone": "bad",
+          "when": "error"
+        },
+        {
+          "element": "table",
+          "rows": "flows",
+          "where": {
+            "port": {
+              "ports": "{opt.ports}"
+            }
+          },
+          "empty": "No traffic from known places yet",
+          "columns": [
+            {
+              "key": "label",
+              "label": "Place"
+            },
+            {
+              "key": "port",
+              "label": "Port"
+            },
+            {
+              "key": "proto",
+              "label": ""
+            },
+            {
+              "key": "passed",
+              "label": "Passed"
+            },
+            {
+              "key": "blocked",
+              "label": "Blocked"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "ports",
+      "label": "Port view",
+      "description": "Only the traffic of a port or a range: its places, its recent events and how it went over time",
+      "size": [
+        6,
+        6
+      ],
+      "choices": [
+        {
+          "key": "ports",
+          "label": "Ports",
+          "type": "text",
+          "hint": "A port or a range, or several: 22, 80-443, 8000-8100. Empty: every port",
+          "default": "22"
+        }
+      ],
+      "layout": [
+        {
+          "element": "table",
+          "rows": "ports",
+          "where": {
+            "port": {
+              "ports": "{opt.ports}"
+            }
+          },
+          "empty": "Nothing on these ports in the window",
+          "columns": [
+            {
+              "key": "name",
+              "label": "Port"
+            },
+            {
+              "key": "passed",
+              "label": "Passed"
+            },
+            {
+              "key": "blocked",
+              "label": "Blocked"
+            }
+          ]
+        },
+        {
+          "element": "worldMap",
+          "rows": "flows",
+          "where": {
+            "port": {
+              "ports": "{opt.ports}"
+            }
+          },
+          "value": "value",
+          "height": 160,
+          "credit": "IP geolocation by DB-IP",
+          "creditLink": "https://db-ip.com"
+        },
+        {
+          "element": "table",
+          "rows": "events",
+          "where": {
+            "dport": {
+              "ports": "{opt.ports}"
+            }
+          },
+          "empty": "No recent events on these ports",
+          "columns": [
+            {
+              "key": "t",
+              "label": "When",
+              "type": "time"
+            },
+            {
+              "key": "verdict",
+              "label": "",
+              "type": "badge",
+              "tones": {
+                "blocked": "bad",
+                "passed": "good"
+              }
+            },
+            {
+              "key": "src",
+              "label": "From"
+            },
+            {
+              "key": "place",
+              "label": "Place"
+            },
+            {
+              "key": "dport",
+              "label": "Port"
+            }
+          ]
+        },
+        {
+          "element": "chart",
+          "type": "bar",
+          "series": [
+            {
+              "key": "ports/now_blocked",
+              "each": "name",
+              "label": "{name}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "top",
+      "label": "Top blocked",
+      "description": "The sources and ports blocked most over the window",
+      "layout": [
+        {
+          "element": "text",
+          "text": "{error}",
+          "tone": "bad",
+          "when": "error"
+        },
+        {
+          "element": "tabs",
+          "items": [
+            {
+              "element": "table",
+              "label": "Sources",
+              "rows": "sources",
+              "empty": "Nothing blocked yet",
+              "columns": [
+                {
+                  "key": "ip",
+                  "label": "Address"
+                },
+                {
+                  "key": "place",
+                  "label": "Place"
+                },
+                {
+                  "key": "blocked",
+                  "label": "Blocked"
+                },
+                {
+                  "key": "passed",
+                  "label": "Passed"
+                }
+              ]
+            },
+            {
+              "element": "table",
+              "label": "Ports",
+              "rows": "ports",
+              "empty": "Nothing blocked yet",
+              "columns": [
+                {
+                  "key": "name",
+                  "label": "Port"
+                },
+                {
+                  "key": "blocked",
+                  "label": "Blocked"
+                },
+                {
+                  "key": "passed",
+                  "label": "Passed"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "hits",
+      "label": "Rule hits",
+      "description": "The rules that matched the most packets",
+      "layout": [
+        {
+          "element": "text",
+          "text": "{error}",
+          "tone": "bad",
+          "when": "error"
+        },
+        {
+          "element": "table",
+          "rows": "top_rules",
+          "empty": "No counters (nftables rules without counter, ufw and pfSense have none)",
+          "columns": [
+            {
+              "key": "chain",
+              "label": "Chain"
+            },
+            {
+              "key": "text",
+              "label": "Rule"
+            },
+            {
+              "key": "hits",
+              "label": "Packets"
+            },
+            {
+              "key": "bytes",
+              "label": "Bytes",
+              "format": "bytes"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "interfaces",
+      "label": "Interfaces",
+      "description": "Each interface's traffic now, and over time",
+      "layout": [
+        {
+          "element": "table",
+          "rows": "ifaces",
+          "columns": [
+            {
+              "key": "name",
+              "label": "Interface"
+            },
+            {
+              "key": "rx",
+              "label": "In/s",
+              "format": "bytes"
+            },
+            {
+              "key": "tx",
+              "label": "Out/s",
+              "format": "bytes"
+            },
+            {
+              "key": "rx_total",
+              "label": "In, total",
+              "format": "bytes"
+            },
+            {
+              "key": "tx_total",
+              "label": "Out, total",
+              "format": "bytes"
+            }
+          ]
+        },
+        {
+          "element": "chart",
+          "series": [
+            {
+              "key": "ifaces/rx",
+              "each": "name",
+              "label": "{name} in"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "events",
+      "label": "Recent events",
+      "description": "The newest packets and connections it saw, filtered by verdict and port",
+      "size": [
+        8,
+        5
+      ],
+      "choices": [
+        {
+          "key": "verdict",
+          "label": "Traffic",
+          "options": [
+            [
+              "",
+              "All"
+            ],
+            [
+              "blocked",
+              "Blocked"
+            ],
+            [
+              "passed",
+              "Passed"
+            ]
+          ],
+          "default": ""
+        },
+        {
+          "key": "ports",
+          "label": "Ports",
+          "type": "text",
+          "hint": "A port or a range, or several: 22, 80-443, 8000-8100. Empty: every port"
+        }
+      ],
+      "layout": [
+        {
+          "element": "table",
+          "rows": "events",
+          "where": {
+            "verdict": "{opt.verdict}",
+            "dport": {
+              "ports": "{opt.ports}"
+            }
+          },
+          "empty": "Nothing yet",
+          "columns": [
+            {
+              "key": "t",
+              "label": "When",
+              "type": "time"
+            },
+            {
+              "key": "verdict",
+              "label": "",
+              "type": "badge",
+              "tones": {
+                "blocked": "bad",
+                "passed": "good"
+              }
+            },
+            {
+              "key": "dir",
+              "label": ""
+            },
+            {
+              "key": "iface",
+              "label": "Interface"
+            },
+            {
+              "key": "proto",
+              "label": ""
+            },
+            {
+              "key": "src",
+              "label": "From"
+            },
+            {
+              "key": "place",
+              "label": "Place"
+            },
+            {
+              "key": "dst",
+              "label": "To"
+            },
+            {
+              "key": "dport",
+              "label": "Port"
+            },
+            {
+              "key": "rule",
+              "label": "Rule"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "rules",
+      "label": "Rules",
+      "description": "The firewall's rules with their hits, to add, edit, move, switch off and delete, each change shown before it's applied and rolled back unless confirmed",
+      "size": [
+        10,
+        6
+      ],
+      "min": [
+        5,
+        4
+      ],
+      "choices": [
+        {
+          "key": "chain",
+          "label": "Chain",
+          "from": "records:rules",
+          "value": "chain",
+          "options": [
+            [
+              "",
+              "All chains"
+            ]
+          ],
+          "default": ""
+        }
+      ],
+      "layout": [
+        {
+          "element": "text",
+          "text": "{error}",
+          "tone": "bad",
+          "when": "error"
+        },
+        {
+          "element": "col",
+          "when": "pending",
+          "items": [
+            {
+              "element": "text",
+              "text": "Waiting to be confirmed: {pending.what}",
+              "tone": "warn"
+            },
+            {
+              "element": "text",
+              "text": "By {pending.by}. It rolls back by itself at {pending.deadline|time} unless confirmed.",
+              "muted": true
+            },
+            {
+              "element": "text",
+              "text": "{pending.diff}",
+              "mono": true
+            },
+            {
+              "element": "row",
+              "items": [
+                {
+                  "element": "button",
+                  "label": "Confirm the change",
+                  "action": "confirm",
+                  "tone": "accent",
+                  "icon": "check"
+                },
+                {
+                  "element": "button",
+                  "label": "Roll back now",
+                  "action": "rollback",
+                  "tone": "bad",
+                  "confirm": "Roll the change back now?"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "element": "text",
+          "text": "{read_only}",
+          "muted": true,
+          "when": "read_only"
+        },
+        {
+          "element": "button",
+          "label": "New rule",
+          "form": "rule",
+          "icon": "plus"
+        },
+        {
+          "element": "table",
+          "rows": "records:drafts",
+          "empty": "No drafts: New rule writes one, to see its change before applying it",
+          "columns": [
+            {
+              "key": "diff",
+              "label": "Change"
+            },
+            {
+              "key": "problem",
+              "label": "Problem"
+            },
+            {
+              "label": "",
+              "buttons": [
+                {
+                  "label": "Apply",
+                  "action": "add",
+                  "args": {
+                    "draft": "{id}"
+                  },
+                  "tone": "accent",
+                  "small": true,
+                  "confirm": "Apply: {diff}? It rolls back by itself unless you confirm it.",
+                  "when": {
+                    "op": "add"
+                  }
+                },
+                {
+                  "label": "Apply",
+                  "action": "edit",
+                  "args": {
+                    "draft": "{id}"
+                  },
+                  "tone": "accent",
+                  "small": true,
+                  "confirm": "Apply: {diff}? It rolls back by itself unless you confirm it.",
+                  "when": {
+                    "op": "edit"
+                  }
+                },
+                {
+                  "label": "Edit",
+                  "form": "rule",
+                  "key": "{id}",
+                  "small": true
+                },
+                {
+                  "label": "Discard",
+                  "remove": "drafts",
+                  "key": "{id}",
+                  "small": true,
+                  "confirm": "Discard this draft?"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "element": "table",
+          "rows": "records:rules",
+          "where": {
+            "chain": "{opt.chain}"
+          },
+          "empty": "No rules read (yet)",
+          "columns": [
+            {
+              "key": "pos",
+              "label": "#"
+            },
+            {
+              "key": "chain",
+              "label": "Chain"
+            },
+            {
+              "key": "action",
+              "label": "",
+              "type": "badge",
+              "tones": {
+                "accept": "good",
+                "drop": "bad",
+                "reject": "bad",
+                "*": "neutral"
+              }
+            },
+            {
+              "key": "text",
+              "label": "Rule"
+            },
+            {
+              "key": "hits",
+              "label": "Hits"
+            },
+            {
+              "key": "bytes",
+              "label": "Bytes",
+              "format": "bytes"
+            },
+            {
+              "key": "enabled",
+              "label": "",
+              "type": "badge",
+              "map": {
+                "true": "On",
+                "false": "Off"
+              },
+              "tones": {
+                "true": "good",
+                "false": "off"
+              }
+            },
+            {
+              "key": "protected",
+              "label": "",
+              "type": "badge",
+              "map": {
+                "true": "Protected",
+                "false": ""
+              },
+              "tones": {
+                "true": "warn",
+                "false": "off"
+              }
+            },
+            {
+              "label": "",
+              "menu": true,
+              "buttons": [
+                {
+                  "label": "Edit",
+                  "form": "rule",
+                  "values": {
+                    "op": "edit",
+                    "target": "{id}",
+                    "chain": "{chain}",
+                    "action": "{action}",
+                    "proto": "{proto}",
+                    "src": "{src}",
+                    "dst": "{dst}",
+                    "sport": "{sport}",
+                    "dport": "{dport}",
+                    "iface": "{iface}",
+                    "comment": "{comment}",
+                    "table": "{table}",
+                    "family": "{family}"
+                  },
+                  "when": {
+                    "editable": true
+                  }
+                },
+                {
+                  "label": "Move up",
+                  "action": "move",
+                  "args": {
+                    "id": "{id}",
+                    "to": "up"
+                  },
+                  "confirm": "Move rule {pos} of {chain} up?",
+                  "when": {
+                    "enabled": true
+                  }
+                },
+                {
+                  "label": "Move down",
+                  "action": "move",
+                  "args": {
+                    "id": "{id}",
+                    "to": "down"
+                  },
+                  "confirm": "Move rule {pos} of {chain} down?",
+                  "when": {
+                    "enabled": true
+                  }
+                },
+                {
+                  "label": "Move to the top",
+                  "action": "move",
+                  "args": {
+                    "id": "{id}",
+                    "to": "top"
+                  },
+                  "confirm": "Move rule {pos} to the top of {chain}?",
+                  "when": {
+                    "enabled": true
+                  }
+                },
+                {
+                  "label": "Disable",
+                  "action": "disable",
+                  "args": {
+                    "id": "{id}"
+                  },
+                  "confirm": "Disable {text}?",
+                  "when": {
+                    "enabled": true
+                  }
+                },
+                {
+                  "label": "Enable",
+                  "action": "enable",
+                  "args": {
+                    "id": "{id}"
+                  },
+                  "confirm": "Enable {text}?",
+                  "when": {
+                    "enabled": false
+                  }
+                },
+                {
+                  "label": "Delete",
+                  "action": "delete",
+                  "args": {
+                    "id": "{id}"
+                  },
+                  "tone": "bad",
+                  "confirm": "Delete {text}?",
+                  "when": {
+                    "protected": false
+                  }
+                },
+                {
+                  "label": "Delete anyway",
+                  "action": "delete",
+                  "args": {
+                    "id": "{id}",
+                    "force": "yes"
+                  },
+                  "tone": "bad",
+                  "confirm": "{text} is protected: {why}. Deleting it could cut UniDash off from this machine. It rolls back unless confirmed. Delete it anyway?",
+                  "when": {
+                    "protected": true
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "patterns",
+      "label": "Syslog patterns",
+      "description": "Patterns of your own for firewalls whose syslog it doesn't read yet",
+      "layout": [
+        {
+          "element": "text",
+          "text": "{error}",
+          "tone": "bad",
+          "when": "error"
+        },
+        {
+          "element": "button",
+          "label": "New pattern",
+          "form": "pattern",
+          "icon": "plus"
+        },
+        {
+          "element": "table",
+          "rows": "records:patterns",
+          "empty": "No patterns: the ones it ships read netfilter, ufw, OpenWrt, Ubiquiti, pfSense, OPNsense, FortiGate, Cisco ASA and MikroTik",
+          "columns": [
+            {
+              "key": "name",
+              "label": "Name"
+            },
+            {
+              "key": "regex",
+              "label": "Pattern"
+            },
+            {
+              "key": "enabled",
+              "label": "",
+              "type": "badge",
+              "map": {
+                "true": "On",
+                "false": "Off"
+              }
+            },
+            {
+              "label": "",
+              "buttons": [
+                {
+                  "label": "Edit",
+                  "form": "pattern",
+                  "key": "{id}",
+                  "small": true
+                },
+                {
+                  "label": "Delete",
+                  "remove": "patterns",
+                  "key": "{id}",
+                  "small": true,
+                  "confirm": "Delete {name}?"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "machines",
+      "label": "Every firewall",
+      "description": "On a card of every machine (*/firewall): each one's firewall, blocked and passed over the window, and what's wrong",
+      "layout": [
+        {
+          "element": "table",
+          "rows": "*",
+          "unique": "agent",
+          "empty": "No machines yet",
+          "columns": [
+            {
+              "key": "agent",
+              "label": "Machine"
+            },
+            {
+              "key": "backend",
+              "label": "Firewall"
+            },
+            {
+              "key": "window_blocked",
+              "label": "Blocked"
+            },
+            {
+              "key": "window_passed",
+              "label": "Passed"
+            },
+            {
+              "key": "rules",
+              "label": "Rules"
+            },
+            {
+              "key": "error",
+              "label": "Problem"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

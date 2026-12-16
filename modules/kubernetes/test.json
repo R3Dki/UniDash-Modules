@@ -1,0 +1,595 @@
+{
+  "settings": {
+    "kubeconfig": "unix://{socket}",
+    "every": "1"
+  },
+  "socket": {
+    "GET /version": {
+      "gitVersion": "v1.31.0+k3s1",
+      "platform": "linux/amd64"
+    },
+    "GET /api/v1/nodes": {
+      "items": [
+        {
+          "metadata": {
+            "name": "cp",
+            "creationTimestamp": "2026-11-01T00:00:00Z",
+            "labels": {
+              "node-role.kubernetes.io/control-plane": "true"
+            }
+          },
+          "status": {
+            "allocatable": {
+              "cpu": "2",
+              "memory": "4Gi",
+              "pods": "110"
+            },
+            "conditions": [
+              {
+                "type": "Ready",
+                "status": "True"
+              }
+            ],
+            "addresses": [
+              {
+                "type": "InternalIP",
+                "address": "192.168.1.10"
+              }
+            ],
+            "nodeInfo": {
+              "kubeletVersion": "v1.31.0+k3s1",
+              "osImage": "Debian GNU/Linux 13",
+              "architecture": "amd64",
+              "containerRuntimeVersion": "containerd://1.7.21"
+            }
+          }
+        }
+      ]
+    },
+    "GET /api/v1/namespaces": {
+      "items": [
+        {
+          "metadata": {
+            "name": "shop",
+            "creationTimestamp": "2026-11-01T00:00:00Z"
+          },
+          "status": {
+            "phase": "Active"
+          }
+        },
+        {
+          "metadata": {
+            "name": "kube-system",
+            "creationTimestamp": "2026-11-01T00:00:00Z"
+          },
+          "status": {
+            "phase": "Active"
+          }
+        }
+      ]
+    },
+    "GET /api/v1/pods": {
+      "items": [
+        {
+          "metadata": {
+            "name": "web-5d9f7-aaaaa",
+            "namespace": "shop",
+            "uid": "p1",
+            "creationTimestamp": "2026-12-01T10:00:00Z",
+            "labels": {
+              "pod-template-hash": "5d9f7"
+            },
+            "ownerReferences": [
+              {
+                "kind": "ReplicaSet",
+                "name": "web-5d9f7"
+              }
+            ]
+          },
+          "spec": {
+            "nodeName": "cp",
+            "containers": [
+              {
+                "name": "nginx",
+                "image": "nginx:1.27"
+              }
+            ]
+          },
+          "status": {
+            "phase": "Running",
+            "podIP": "10.244.0.5",
+            "startTime": "2026-12-01T10:00:01Z",
+            "containerStatuses": [
+              {
+                "name": "nginx",
+                "ready": true,
+                "restartCount": 0,
+                "state": {
+                  "running": {
+                    "startedAt": "2026-12-01T10:00:02Z"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "metadata": {
+            "name": "web-5d9f7-bbbbb",
+            "namespace": "shop",
+            "uid": "p2",
+            "creationTimestamp": "2026-12-01T10:00:00Z",
+            "labels": {
+              "pod-template-hash": "5d9f7"
+            },
+            "ownerReferences": [
+              {
+                "kind": "ReplicaSet",
+                "name": "web-5d9f7"
+              }
+            ]
+          },
+          "spec": {
+            "nodeName": "cp",
+            "containers": [
+              {
+                "name": "nginx",
+                "image": "nginx:1.27"
+              }
+            ]
+          },
+          "status": {
+            "phase": "Running",
+            "containerStatuses": [
+              {
+                "name": "nginx",
+                "ready": false,
+                "restartCount": 7,
+                "state": {
+                  "waiting": {
+                    "reason": "CrashLoopBackOff"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "GET /apis/apps/v1/deployments": {
+      "items": [
+        {
+          "metadata": {
+            "name": "web",
+            "namespace": "shop",
+            "creationTimestamp": "2026-12-01T10:00:00Z"
+          },
+          "spec": {
+            "replicas": 2,
+            "template": {
+              "spec": {
+                "containers": [
+                  {
+                    "name": "nginx",
+                    "image": "nginx:1.27"
+                  }
+                ]
+              }
+            }
+          },
+          "status": {
+            "replicas": 2,
+            "readyReplicas": 1,
+            "updatedReplicas": 2,
+            "availableReplicas": 1
+          }
+        }
+      ]
+    },
+    "GET /apis/apps/v1/statefulsets": {
+      "items": []
+    },
+    "GET /apis/apps/v1/daemonsets": {
+      "items": [
+        {
+          "metadata": {
+            "name": "svclb",
+            "namespace": "kube-system",
+            "creationTimestamp": "2026-11-01T00:00:00Z"
+          },
+          "status": {
+            "desiredNumberScheduled": 1,
+            "numberReady": 1,
+            "updatedNumberScheduled": 1,
+            "numberAvailable": 1
+          }
+        }
+      ]
+    },
+    "GET /api/v1/services": {
+      "items": [
+        {
+          "metadata": {
+            "name": "web",
+            "namespace": "shop",
+            "creationTimestamp": "2026-12-01T10:00:00Z"
+          },
+          "spec": {
+            "type": "NodePort",
+            "clusterIP": "10.43.0.10",
+            "selector": {
+              "app": "web"
+            },
+            "ports": [
+              {
+                "port": 80,
+                "nodePort": 30080,
+                "protocol": "TCP"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "GET /apis/networking.k8s.io/v1/ingresses": {
+      "items": [
+        {
+          "metadata": {
+            "name": "web",
+            "namespace": "shop"
+          },
+          "spec": {
+            "ingressClassName": "traefik",
+            "rules": [
+              {
+                "host": "shop.lan",
+                "http": {
+                  "paths": [
+                    {
+                      "path": "/",
+                      "backend": {
+                        "service": {
+                          "name": "web",
+                          "port": {
+                            "number": 80
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "status": {
+            "loadBalancer": {
+              "ingress": [
+                {
+                  "ip": "192.168.1.10"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "GET /apis/batch/v1/jobs": {
+      "items": []
+    },
+    "GET /apis/batch/v1/cronjobs": {
+      "items": [
+        {
+          "metadata": {
+            "name": "backup",
+            "namespace": "shop"
+          },
+          "spec": {
+            "schedule": "0 3 * * *"
+          },
+          "status": {
+            "lastScheduleTime": "2026-12-01T03:00:00Z"
+          }
+        }
+      ]
+    },
+    "GET /api/v1/events": {
+      "items": [
+        {
+          "metadata": {
+            "name": "e1",
+            "namespace": "shop",
+            "uid": "e1",
+            "resourceVersion": "10"
+          },
+          "involvedObject": {
+            "kind": "Pod",
+            "namespace": "shop",
+            "name": "web-5d9f7-bbbbb"
+          },
+          "reason": "BackOff",
+          "message": "Back-off restarting failed container nginx",
+          "type": "Warning",
+          "count": 7,
+          "lastTimestamp": "2099-01-01T00:00:00Z"
+        }
+      ]
+    },
+    "GET /apis/metrics.k8s.io/v1beta1/nodes": {
+      "items": [
+        {
+          "metadata": {
+            "name": "cp"
+          },
+          "usage": {
+            "cpu": "500m",
+            "memory": "1Gi"
+          }
+        }
+      ]
+    },
+    "GET /apis/metrics.k8s.io/v1beta1/pods": {
+      "items": [
+        {
+          "metadata": {
+            "name": "web-5d9f7-aaaaa",
+            "namespace": "shop"
+          },
+          "containers": [
+            {
+              "name": "nginx",
+              "usage": {
+                "cpu": "2500000n",
+                "memory": "20Mi"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "GET /apis/apps/v1/namespaces/*/deployments/*": {
+      "spec": {
+        "replicas": 2
+      }
+    },
+    "PATCH /apis/apps/v1/namespaces/*/deployments/*": {},
+    "PATCH /apis/apps/v1/namespaces/*/deployments/*/scale": {},
+    "GET /api/v1/namespaces/*/pods/*": {
+      "metadata": {
+        "name": "web-5d9f7-bbbbb",
+        "namespace": "shop",
+        "uid": "p2",
+        "creationTimestamp": "2026-12-01T10:00:00Z",
+        "labels": {
+          "pod-template-hash": "5d9f7"
+        },
+        "ownerReferences": [
+          {
+            "kind": "ReplicaSet",
+            "name": "web-5d9f7"
+          }
+        ]
+      },
+      "spec": {
+        "nodeName": "cp",
+        "containers": [
+          {
+            "name": "nginx",
+            "image": "nginx:1.27"
+          }
+        ]
+      },
+      "status": {
+        "phase": "Running",
+        "containerStatuses": [
+          {
+            "name": "nginx",
+            "ready": false,
+            "restartCount": 7,
+            "state": {
+              "waiting": {
+                "reason": "CrashLoopBackOff"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "DELETE /api/v1/namespaces/*/pods/*": {},
+    "PATCH /api/v1/nodes/*": {}
+  },
+  "cases": [
+    {
+      "name": "says when the kubeconfig isn't there",
+      "settings": {
+        "kubeconfig": "/nonexistent/kubeconfig"
+      },
+      "for": "5s",
+      "expect": {
+        "error": "can't read the kubeconfig /nonexistent/kubeconfig"
+      }
+    },
+    {
+      "name": "reads the cluster into records",
+      "for": "10s",
+      "settings": {
+        "kubeconfig": "unix://{socket}",
+        "every": "1"
+      },
+      "expect": {
+        "records": {
+          "cluster": 1,
+          "nodes": 1,
+          "namespaces": 2,
+          "pods": 2,
+          "workloads": 2,
+          "services": 1,
+          "ingresses": 1,
+          "jobs": 1
+        },
+        "values": {
+          "table": "totals",
+          "totals.0.pods_running": 2,
+          "totals.0.restarts": 7,
+          "nodestats.0.node": "cp",
+          "nodestats.0.cpu_pct": 25
+        }
+      }
+    },
+    {
+      "name": "writes the cluster's events as log lines",
+      "for": "10s",
+      "settings": {
+        "kubeconfig": "unix://{socket}",
+        "every": "1"
+      },
+      "expect": {
+        "values": {
+          "line": "Pod web-5d9f7-bbbbb: BackOff: Back-off restarting failed container nginx (7 times)",
+          "level": "warn",
+          "labels.stream": "events",
+          "labels.namespace": "shop"
+        }
+      }
+    },
+    {
+      "name": "restarts a deployment",
+      "action": "restart",
+      "args": {
+        "id": "deployment/shop/web"
+      },
+      "settings": {
+        "kubeconfig": "unix://{socket}",
+        "every": "1"
+      },
+      "expect": {
+        "output": "^Restarting deployment shop/web"
+      }
+    },
+    {
+      "name": "adds a replica",
+      "action": "scale",
+      "args": {
+        "id": "deployment/shop/web",
+        "replicas": "+1"
+      },
+      "settings": {
+        "kubeconfig": "unix://{socket}",
+        "every": "1"
+      },
+      "expect": {
+        "output": "^Scaled deployment shop/web to 3 replicas \\(was 2\\)$"
+      }
+    },
+    {
+      "name": "scales to zero",
+      "action": "scale",
+      "args": {
+        "id": "deployment/shop/web",
+        "replicas": "0"
+      },
+      "settings": {
+        "kubeconfig": "unix://{socket}",
+        "every": "1"
+      },
+      "expect": {
+        "output": "^Scaled deployment shop/web to 0 replicas \\(was 2\\)$"
+      }
+    },
+    {
+      "name": "needs how many replicas",
+      "action": "scale",
+      "args": {
+        "id": "deployment/shop/web"
+      },
+      "settings": {
+        "kubeconfig": "unix://{socket}",
+        "every": "1"
+      },
+      "expect": {
+        "error": "how many"
+      }
+    },
+    {
+      "name": "deletes a pod",
+      "action": "delete-pod",
+      "args": {
+        "id": "shop/web-5d9f7-bbbbb"
+      },
+      "settings": {
+        "kubeconfig": "unix://{socket}",
+        "every": "1"
+      },
+      "expect": {
+        "output": "^Deleted pod shop/web-5d9f7-bbbbb: its replicaset web makes a new one$"
+      }
+    },
+    {
+      "name": "cordons a node",
+      "action": "cordon",
+      "args": {
+        "id": "cp"
+      },
+      "settings": {
+        "kubeconfig": "unix://{socket}",
+        "every": "1"
+      },
+      "expect": {
+        "output": "^Cordoned cp"
+      }
+    },
+    {
+      "name": "uncordons a node",
+      "action": "uncordon",
+      "args": {
+        "id": "cp"
+      },
+      "settings": {
+        "kubeconfig": "unix://{socket}",
+        "every": "1"
+      },
+      "expect": {
+        "output": "^Uncordoned cp"
+      }
+    },
+    {
+      "name": "needs a workload",
+      "action": "restart",
+      "args": {},
+      "settings": {
+        "kubeconfig": "unix://{socket}",
+        "every": "1"
+      },
+      "expect": {
+        "error": "which workload"
+      }
+    },
+    {
+      "name": "needs a command to run",
+      "action": "exec",
+      "args": {
+        "id": "shop/web-5d9f7-aaaaa"
+      },
+      "settings": {
+        "kubeconfig": "unix://{socket}",
+        "every": "1"
+      },
+      "expect": {
+        "error": "what should it run"
+      }
+    },
+    {
+      "name": "opens a shell only as a terminal",
+      "action": "shell",
+      "args": {
+        "id": "shop/web-5d9f7-aaaaa"
+      },
+      "settings": {
+        "kubeconfig": "unix://{socket}",
+        "every": "1"
+      },
+      "expect": {
+        "error": "opens a terminal"
+      }
+    }
+  ]
+}

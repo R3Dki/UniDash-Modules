@@ -1,0 +1,1409 @@
+{
+  "api": 1,
+  "name": "Kubernetes",
+  "version": "1.0.0",
+  "description": "Reads a Kubernetes cluster through its API server, with a kubeconfig or a pod's service account: nodes, namespaces, pods, deployments, statefulsets, daemonsets, services, ingresses, jobs and cronjobs into records, CPU and memory from metrics-server into history, events as log lines and, if asked, the pods' logs; restarts and scales workloads, deletes pods, cordons nodes, runs commands in pods and opens a shell in the browser.",
+  "capabilities": [
+    "read",
+    "network",
+    "control",
+    "shell"
+  ],
+  "keep": 500,
+  "size": [
+    6,
+    5
+  ],
+  "min": [
+    3,
+    3
+  ],
+  "settings": [
+    {
+      "key": "kubeconfig",
+      "label": "Kubeconfig",
+      "hint": "The path of a kubeconfig file UniDash may read, like /etc/unidash/kubeconfig. Empty: $KUBECONFIG, then ~/.kube/config of the user UniDash runs as, then the service account of the pod it runs in. Also in-cluster, or kubectl proxy's address (http://127.0.0.1:8001). The README says how to make one."
+    },
+    {
+      "key": "context",
+      "label": "Context",
+      "hint": "Which of the kubeconfig's contexts (clusters) to read; the Cluster widget lists them. Empty: its current one"
+    },
+    {
+      "key": "namespaces",
+      "label": "Only these namespaces",
+      "hint": "Comma-separated, like default,shop. Empty: all of them. Needed when its role may only read some namespaces"
+    },
+    {
+      "key": "logs",
+      "label": "Follow pods' logs",
+      "hint": "Empty: no. * for every pod's, or the namespaces whose pods' logs to follow, like default,shop. Up to 200 containers"
+    },
+    {
+      "key": "since",
+      "label": "Past logs to take the first time",
+      "hint": "Like 30m or 24h, for the containers already running when it starts. Empty: from now; pods that start later are read from their start"
+    },
+    {
+      "key": "every",
+      "label": "Seconds between readings",
+      "hint": "How often it reads the cluster. Default 15"
+    }
+  ],
+  "actions": [
+    {
+      "name": "restart",
+      "label": "Restart workload",
+      "confirm": true
+    },
+    {
+      "name": "scale",
+      "label": "Scale workload",
+      "confirm": true
+    },
+    {
+      "name": "delete-pod",
+      "label": "Delete pod",
+      "confirm": true
+    },
+    {
+      "name": "cordon",
+      "label": "Cordon node",
+      "confirm": true
+    },
+    {
+      "name": "uncordon",
+      "label": "Uncordon node"
+    },
+    {
+      "name": "exec",
+      "label": "Run a command in a pod"
+    },
+    {
+      "name": "shell",
+      "label": "Shell in a pod",
+      "terminal": true
+    }
+  ],
+  "logs": {
+    "labels": {
+      "stream": "",
+      "namespace": "",
+      "kind": "",
+      "workload": "",
+      "container": ""
+    }
+  },
+  "tables": {
+    "totals": {
+      "from": "totals",
+      "columns": {
+        "nodes": "int",
+        "nodes_ready": "int",
+        "pods": "int",
+        "pods_running": "int",
+        "pods_pending": "int",
+        "pods_failed": "int",
+        "restarts": "int",
+        "cpu": "real",
+        "mem": "int",
+        "cpu_pct": "real",
+        "mem_pct": "real"
+      }
+    },
+    "nodestats": {
+      "from": "nodestats",
+      "columns": {
+        "node": "text",
+        "cpu": "real",
+        "cpu_pct": "real",
+        "mem": "int",
+        "mem_pct": "real"
+      }
+    },
+    "podstats": {
+      "from": "podstats",
+      "columns": {
+        "pod": "text",
+        "namespace": "text",
+        "cpu": "real",
+        "mem": "int"
+      }
+    }
+  },
+  "history": {
+    "key": [
+      "nodestats/node",
+      "podstats/pod"
+    ]
+  },
+  "records": {
+    "cluster": {
+      "key": "id",
+      "columns": {
+        "id": "text",
+        "server": "text",
+        "context": "text",
+        "contexts": "text",
+        "version": "text",
+        "platform": "text",
+        "nodes": "int",
+        "nodes_ready": "int",
+        "namespaces": "int",
+        "pods": "int",
+        "pods_running": "int",
+        "pods_pending": "int",
+        "pods_failed": "int",
+        "workloads": "int",
+        "workloads_ready": "int",
+        "services": "int",
+        "ingresses": "int",
+        "jobs": "int",
+        "restarts": "int",
+        "cpus": "real",
+        "memory": "int",
+        "cpu": "real",
+        "mem": "int",
+        "cpu_pct": "real",
+        "mem_pct": "real",
+        "metrics": "bool",
+        "missing": "text",
+        "only": "text"
+      }
+    },
+    "nodes": {
+      "key": "name",
+      "columns": {
+        "name": "text",
+        "status": "text",
+        "schedulable": "bool",
+        "roles": "text",
+        "version": "text",
+        "os": "text",
+        "kernel": "text",
+        "runtime": "text",
+        "arch": "text",
+        "ip": "text",
+        "cpus": "real",
+        "memory": "int",
+        "max_pods": "int",
+        "pods": "int",
+        "problems": "text",
+        "created": "int",
+        "cpu": "real",
+        "mem": "int",
+        "cpu_pct": "real",
+        "mem_pct": "real"
+      }
+    },
+    "namespaces": {
+      "key": "name",
+      "columns": {
+        "name": "text",
+        "status": "text",
+        "pods": "int",
+        "created": "int"
+      }
+    },
+    "pods": {
+      "key": "id",
+      "columns": {
+        "id": "text",
+        "namespace": "text",
+        "name": "text",
+        "status": "text",
+        "phase": "text",
+        "ready": "text",
+        "restarts": "int",
+        "node": "text",
+        "ip": "text",
+        "workload": "text",
+        "containers": "text",
+        "images": "text",
+        "created": "int",
+        "started": "int",
+        "cpu": "real",
+        "mem": "int"
+      }
+    },
+    "workloads": {
+      "key": "id",
+      "columns": {
+        "id": "text",
+        "kind": "text",
+        "namespace": "text",
+        "name": "text",
+        "state": "text",
+        "ready": "text",
+        "desired": "int",
+        "ready_n": "int",
+        "updated": "int",
+        "available": "int",
+        "images": "text",
+        "created": "int"
+      }
+    },
+    "services": {
+      "key": "id",
+      "columns": {
+        "id": "text",
+        "namespace": "text",
+        "name": "text",
+        "type": "text",
+        "cluster_ip": "text",
+        "external": "text",
+        "ports": "text",
+        "selector": "text",
+        "created": "int"
+      }
+    },
+    "ingresses": {
+      "key": "id",
+      "columns": {
+        "id": "text",
+        "namespace": "text",
+        "name": "text",
+        "class": "text",
+        "hosts": "text",
+        "address": "text",
+        "routes": "text",
+        "tls": "bool",
+        "created": "int"
+      }
+    },
+    "jobs": {
+      "key": "id",
+      "columns": {
+        "id": "text",
+        "kind": "text",
+        "namespace": "text",
+        "name": "text",
+        "schedule": "text",
+        "state": "text",
+        "active": "int",
+        "succeeded": "int",
+        "failed": "int",
+        "last": "int",
+        "last_success": "int",
+        "finished": "int",
+        "cronjob": "text",
+        "created": "int"
+      }
+    }
+  },
+  "widgets": [
+    {
+      "name": "cluster",
+      "label": "Cluster",
+      "description": "The cluster at a glance: nodes and pods ready, workloads, its version and context, what its role may not read, and the cluster's CPU, memory and pods over time",
+      "size": [
+        6,
+        6
+      ],
+      "min": [
+        3,
+        4
+      ],
+      "options": [],
+      "choices": [],
+      "layout": [
+        {
+          "element": "empty",
+          "text": "Not connected yet: the module's README says how to give it a kubeconfig",
+          "when": {
+            "records:cluster/cluster.version": null
+          }
+        },
+        {
+          "element": "row",
+          "items": [
+            {
+              "element": "stat",
+              "label": "Nodes ready",
+              "value": "records:cluster/cluster.nodes_ready"
+            },
+            {
+              "element": "stat",
+              "label": "Nodes",
+              "value": "records:cluster/cluster.nodes"
+            },
+            {
+              "element": "stat",
+              "label": "Pods running",
+              "value": "records:cluster/cluster.pods_running"
+            },
+            {
+              "element": "stat",
+              "label": "Pending",
+              "value": "records:cluster/cluster.pods_pending"
+            },
+            {
+              "element": "stat",
+              "label": "Failed",
+              "value": "records:cluster/cluster.pods_failed"
+            },
+            {
+              "element": "stat",
+              "label": "Workloads ready",
+              "value": "records:cluster/cluster.workloads_ready"
+            },
+            {
+              "element": "stat",
+              "label": "Workloads",
+              "value": "records:cluster/cluster.workloads"
+            }
+          ]
+        },
+        {
+          "element": "table",
+          "rows": "records:cluster",
+          "columns": [
+            {
+              "key": "version",
+              "label": "Version"
+            },
+            {
+              "key": "context",
+              "label": "Context"
+            },
+            {
+              "key": "server",
+              "label": "API server"
+            },
+            {
+              "key": "cpus",
+              "label": "CPUs"
+            },
+            {
+              "key": "memory",
+              "label": "Memory",
+              "format": "bytes"
+            },
+            {
+              "key": "metrics",
+              "label": "Metrics",
+              "type": "check"
+            }
+          ]
+        },
+        {
+          "element": "table",
+          "rows": "records:cluster",
+          "when": "records:cluster/cluster.missing",
+          "columns": [
+            {
+              "key": "missing",
+              "label": "Its role may not read"
+            }
+          ]
+        },
+        {
+          "element": "table",
+          "rows": "records:cluster",
+          "columns": [
+            {
+              "key": "contexts",
+              "label": "Contexts in the kubeconfig"
+            },
+            {
+              "key": "only",
+              "label": "Only namespaces"
+            }
+          ]
+        },
+        {
+          "element": "chart",
+          "when": "records:cluster/cluster.metrics",
+          "series": [
+            {
+              "key": "totals/cpu_pct",
+              "label": "CPU"
+            },
+            {
+              "key": "totals/mem_pct",
+              "label": "Memory"
+            }
+          ],
+          "unit": "%",
+          "min": 0,
+          "max": 100
+        },
+        {
+          "element": "chart",
+          "series": [
+            {
+              "key": "totals/pods_running",
+              "label": "Running"
+            },
+            {
+              "key": "totals/pods_pending",
+              "label": "Pending"
+            },
+            {
+              "key": "totals/pods_failed",
+              "label": "Failed"
+            }
+          ],
+          "min": 0
+        }
+      ]
+    },
+    {
+      "name": "nodes",
+      "label": "Nodes",
+      "description": "Every node: ready or not, its roles, version, CPU and memory in use, pods, pressure, and a menu to cordon or uncordon it",
+      "size": [
+        8,
+        5
+      ],
+      "min": [
+        4,
+        3
+      ],
+      "options": [],
+      "choices": [],
+      "layout": [
+        {
+          "element": "table",
+          "rows": "records:nodes",
+          "empty": "No nodes, or its role may not read them",
+          "columns": [
+            {
+              "key": "status",
+              "label": "",
+              "type": "badge",
+              "tones": {
+                "Ready": "good",
+                "NotReady": "bad",
+                "*": "warn"
+              }
+            },
+            {
+              "key": "name",
+              "label": "Node"
+            },
+            {
+              "key": "schedulable",
+              "label": "Schedulable",
+              "type": "check"
+            },
+            {
+              "key": "roles",
+              "label": "Roles"
+            },
+            {
+              "key": "cpu_pct",
+              "label": "CPU",
+              "unit": "%"
+            },
+            {
+              "key": "mem_pct",
+              "label": "Memory",
+              "unit": "%"
+            },
+            {
+              "key": "pods",
+              "label": "Pods"
+            },
+            {
+              "key": "problems",
+              "label": "Pressure"
+            },
+            {
+              "key": "version",
+              "label": "Version"
+            },
+            {
+              "key": "ip",
+              "label": "Address"
+            },
+            {
+              "key": "os",
+              "label": "System"
+            },
+            {
+              "label": "",
+              "menu": true,
+              "buttons": [
+                {
+                  "label": "Cordon",
+                  "action": "cordon",
+                  "args": {
+                    "id": "{name}"
+                  },
+                  "icon": "stop",
+                  "confirm": "Cordon {name}? No new pods go there; the ones on it keep running.",
+                  "when": {
+                    "schedulable": true
+                  }
+                },
+                {
+                  "label": "Uncordon",
+                  "action": "uncordon",
+                  "args": {
+                    "id": "{name}"
+                  },
+                  "icon": "play",
+                  "when": {
+                    "schedulable": false
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "element": "chart",
+          "series": [
+            {
+              "key": "nodestats/cpu_pct",
+              "each": "node",
+              "label": "{node}"
+            }
+          ],
+          "unit": "%",
+          "min": 0,
+          "max": 100
+        },
+        {
+          "element": "chart",
+          "series": [
+            {
+              "key": "nodestats/mem_pct",
+              "each": "node",
+              "label": "{node}"
+            }
+          ],
+          "unit": "%",
+          "min": 0,
+          "max": 100
+        }
+      ]
+    },
+    {
+      "name": "workloads",
+      "label": "Workloads",
+      "description": "Deployments, statefulsets and daemonsets with their pods ready of wanted, filtered by namespace and kind, and a menu to restart and scale each",
+      "size": [
+        8,
+        5
+      ],
+      "min": [
+        4,
+        3
+      ],
+      "options": [],
+      "choices": [
+        {
+          "key": "namespace",
+          "label": "Namespace",
+          "from": "records:namespaces",
+          "value": "name",
+          "options": [
+            [
+              "",
+              "All namespaces"
+            ]
+          ],
+          "default": ""
+        },
+        {
+          "key": "kind",
+          "label": "Kind",
+          "options": [
+            [
+              "",
+              "All kinds"
+            ],
+            [
+              "deployment",
+              "Deployments"
+            ],
+            [
+              "statefulset",
+              "Statefulsets"
+            ],
+            [
+              "daemonset",
+              "Daemonsets"
+            ]
+          ],
+          "default": ""
+        }
+      ],
+      "layout": [
+        {
+          "element": "table",
+          "rows": "records:workloads",
+          "where": {
+            "namespace": "{opt.namespace}",
+            "kind": "{opt.kind}"
+          },
+          "empty": "No workloads",
+          "columns": [
+            {
+              "key": "state",
+              "label": "",
+              "type": "badge",
+              "map": {
+                "ready": "Ready",
+                "updating": "Updating",
+                "partly ready": "Partly ready",
+                "scaled to 0": "Scaled to 0",
+                "down": "Down"
+              },
+              "tones": {
+                "ready": "good",
+                "updating": "warn",
+                "partly ready": "warn",
+                "scaled to 0": "off",
+                "down": "bad"
+              }
+            },
+            {
+              "key": "name",
+              "label": "Name"
+            },
+            {
+              "key": "kind",
+              "label": "Kind"
+            },
+            {
+              "key": "namespace",
+              "label": "Namespace"
+            },
+            {
+              "key": "ready",
+              "label": "Ready"
+            },
+            {
+              "key": "updated",
+              "label": "Up to date"
+            },
+            {
+              "key": "images",
+              "label": "Images"
+            },
+            {
+              "key": "created",
+              "label": "Created",
+              "type": "time"
+            },
+            {
+              "label": "",
+              "menu": true,
+              "buttons": [
+                {
+                  "label": "Restart",
+                  "action": "restart",
+                  "args": {
+                    "id": "{id}"
+                  },
+                  "icon": "refresh",
+                  "confirm": "Restart {kind} {name}? Its pods are replaced, one by one as its update strategy says."
+                },
+                {
+                  "label": "Add a replica",
+                  "action": "scale",
+                  "args": {
+                    "id": "{id}",
+                    "replicas": "+1"
+                  },
+                  "icon": "plus",
+                  "confirm": "Scale {name} to one more replica?",
+                  "when": {
+                    "kind": [
+                      "deployment",
+                      "statefulset"
+                    ]
+                  }
+                },
+                {
+                  "label": "Remove a replica",
+                  "action": "scale",
+                  "args": {
+                    "id": "{id}",
+                    "replicas": "-1"
+                  },
+                  "confirm": "Scale {name} to one replica less?",
+                  "when": {
+                    "kind": [
+                      "deployment",
+                      "statefulset"
+                    ],
+                    "desired": {
+                      "not": 0
+                    }
+                  }
+                },
+                {
+                  "label": "Scale to 0",
+                  "action": "scale",
+                  "args": {
+                    "id": "{id}",
+                    "replicas": "0"
+                  },
+                  "icon": "stop",
+                  "tone": "bad",
+                  "confirm": "Scale {name} to 0? All its pods stop, and what it serves is down until it's scaled up again.",
+                  "when": {
+                    "kind": [
+                      "deployment",
+                      "statefulset"
+                    ],
+                    "desired": {
+                      "not": 0
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "pods",
+      "label": "Pods",
+      "description": "Every pod with its state, ready containers, restarts, node, CPU and memory, filtered by namespace and state, a menu to open a shell in or delete each, and a command to run in one",
+      "size": [
+        8,
+        6
+      ],
+      "min": [
+        4,
+        3
+      ],
+      "options": [],
+      "choices": [
+        {
+          "key": "namespace",
+          "label": "Namespace",
+          "from": "records:namespaces",
+          "value": "name",
+          "options": [
+            [
+              "",
+              "All namespaces"
+            ]
+          ],
+          "default": ""
+        },
+        {
+          "key": "phase",
+          "label": "State",
+          "options": [
+            [
+              "",
+              "All"
+            ],
+            [
+              "Running",
+              "Running"
+            ],
+            [
+              "Pending",
+              "Pending"
+            ],
+            [
+              "Failed",
+              "Failed"
+            ],
+            [
+              "Succeeded",
+              "Succeeded"
+            ]
+          ],
+          "default": ""
+        },
+        {
+          "key": "pod",
+          "label": "Pod to run a command in",
+          "show": "menu",
+          "from": "records:pods",
+          "value": "id",
+          "options": [
+            [
+              "",
+              "None"
+            ]
+          ],
+          "default": ""
+        }
+      ],
+      "layout": [
+        {
+          "element": "table",
+          "rows": "records:pods",
+          "where": {
+            "namespace": "{opt.namespace}",
+            "phase": "{opt.phase}"
+          },
+          "empty": "No pods",
+          "columns": [
+            {
+              "key": "status",
+              "label": "",
+              "type": "badge",
+              "tones": {
+                "Running": "good",
+                "Completed": "off",
+                "Succeeded": "off",
+                "Pending": "warn",
+                "ContainerCreating": "warn",
+                "PodInitializing": "warn",
+                "Terminating": "warn",
+                "*": "bad"
+              }
+            },
+            {
+              "key": "name",
+              "label": "Pod"
+            },
+            {
+              "key": "namespace",
+              "label": "Namespace"
+            },
+            {
+              "key": "ready",
+              "label": "Ready"
+            },
+            {
+              "key": "restarts",
+              "label": "Restarts"
+            },
+            {
+              "key": "cpu",
+              "label": "CPU",
+              "unit": "m"
+            },
+            {
+              "key": "mem",
+              "label": "Memory",
+              "format": "bytes"
+            },
+            {
+              "key": "node",
+              "label": "Node"
+            },
+            {
+              "key": "workload",
+              "label": "Workload"
+            },
+            {
+              "key": "created",
+              "label": "Created",
+              "type": "time"
+            },
+            {
+              "label": "",
+              "menu": true,
+              "buttons": [
+                {
+                  "label": "Shell",
+                  "action": "shell",
+                  "args": {
+                    "id": "{id}"
+                  },
+                  "icon": "terminal",
+                  "when": {
+                    "phase": "Running"
+                  }
+                },
+                {
+                  "label": "Delete",
+                  "action": "delete-pod",
+                  "args": {
+                    "id": "{id}"
+                  },
+                  "icon": "trash",
+                  "tone": "bad",
+                  "confirm": "Delete pod {name}? If a workload owns it ({workload}), it makes a new one; if nothing does, it's gone."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "element": "row",
+          "when": "opt.pod",
+          "items": [
+            {
+              "element": "input",
+              "arg": "cmd",
+              "placeholder": "A command to run in {opt.pod}, like ls -la /"
+            },
+            {
+              "element": "button",
+              "label": "Run",
+              "action": "exec",
+              "args": {
+                "id": "{opt.pod}"
+              },
+              "icon": "play",
+              "small": true
+            },
+            {
+              "element": "button",
+              "label": "Shell",
+              "action": "shell",
+              "args": {
+                "id": "{opt.pod}"
+              },
+              "icon": "terminal",
+              "small": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "services",
+      "label": "Services",
+      "description": "Services with their type, addresses and ports, and ingresses with their hosts and routes, filtered by namespace",
+      "size": [
+        8,
+        4
+      ],
+      "min": [
+        4,
+        3
+      ],
+      "options": [],
+      "choices": [
+        {
+          "key": "namespace",
+          "label": "Namespace",
+          "from": "records:namespaces",
+          "value": "name",
+          "options": [
+            [
+              "",
+              "All namespaces"
+            ]
+          ],
+          "default": ""
+        }
+      ],
+      "layout": [
+        {
+          "element": "tabs",
+          "items": [
+            {
+              "element": "table",
+              "label": "Services",
+              "rows": "records:services",
+              "where": {
+                "namespace": "{opt.namespace}"
+              },
+              "empty": "No services",
+              "columns": [
+                {
+                  "key": "name",
+                  "label": "Service"
+                },
+                {
+                  "key": "namespace",
+                  "label": "Namespace"
+                },
+                {
+                  "key": "type",
+                  "label": "Type"
+                },
+                {
+                  "key": "cluster_ip",
+                  "label": "Cluster IP"
+                },
+                {
+                  "key": "external",
+                  "label": "External"
+                },
+                {
+                  "key": "ports",
+                  "label": "Ports"
+                },
+                {
+                  "key": "selector",
+                  "label": "Selector"
+                }
+              ]
+            },
+            {
+              "element": "table",
+              "label": "Ingresses",
+              "rows": "records:ingresses",
+              "where": {
+                "namespace": "{opt.namespace}"
+              },
+              "empty": "No ingresses",
+              "columns": [
+                {
+                  "key": "name",
+                  "label": "Ingress"
+                },
+                {
+                  "key": "namespace",
+                  "label": "Namespace"
+                },
+                {
+                  "key": "hosts",
+                  "label": "Hosts"
+                },
+                {
+                  "key": "routes",
+                  "label": "Routes"
+                },
+                {
+                  "key": "address",
+                  "label": "Address"
+                },
+                {
+                  "key": "tls",
+                  "label": "TLS",
+                  "type": "check"
+                },
+                {
+                  "key": "class",
+                  "label": "Class"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "jobs",
+      "label": "Jobs",
+      "description": "Cronjobs with their schedule and last run, and jobs with how they ended, filtered by namespace",
+      "size": [
+        8,
+        4
+      ],
+      "min": [
+        4,
+        3
+      ],
+      "options": [],
+      "choices": [
+        {
+          "key": "namespace",
+          "label": "Namespace",
+          "from": "records:namespaces",
+          "value": "name",
+          "options": [
+            [
+              "",
+              "All namespaces"
+            ]
+          ],
+          "default": ""
+        }
+      ],
+      "layout": [
+        {
+          "element": "table",
+          "rows": "records:jobs",
+          "where": {
+            "namespace": "{opt.namespace}"
+          },
+          "empty": "No jobs or cronjobs",
+          "columns": [
+            {
+              "key": "state",
+              "label": "",
+              "type": "badge",
+              "map": {
+                "complete": "Complete",
+                "failed": "Failed",
+                "running": "Running",
+                "scheduled": "Scheduled",
+                "suspended": "Suspended"
+              },
+              "tones": {
+                "complete": "good",
+                "failed": "bad",
+                "running": "accent",
+                "scheduled": "neutral",
+                "suspended": "off"
+              }
+            },
+            {
+              "key": "name",
+              "label": "Name"
+            },
+            {
+              "key": "kind",
+              "label": "Kind"
+            },
+            {
+              "key": "namespace",
+              "label": "Namespace"
+            },
+            {
+              "key": "schedule",
+              "label": "Schedule"
+            },
+            {
+              "key": "last",
+              "label": "Last run",
+              "type": "time"
+            },
+            {
+              "key": "succeeded",
+              "label": "Succeeded"
+            },
+            {
+              "key": "failed",
+              "label": "Failed"
+            },
+            {
+              "key": "cronjob",
+              "label": "Cronjob"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "events",
+      "label": "Events",
+      "description": "The cluster's events: pods scheduled, pulled, started, backing off, killed for memory, and workloads scaled; warnings stand out. On a card of every machine, all of their clusters",
+      "size": [
+        6,
+        4
+      ],
+      "min": [
+        3,
+        3
+      ],
+      "options": [],
+      "choices": [
+        {
+          "key": "namespace",
+          "label": "Namespace",
+          "from": "*",
+          "value": "labels.namespace",
+          "options": [
+            [
+              "",
+              "All namespaces"
+            ]
+          ],
+          "default": ""
+        },
+        {
+          "key": "level",
+          "label": "Level",
+          "options": [
+            [
+              "debug",
+              "Everything"
+            ],
+            [
+              "warn",
+              "Warnings"
+            ]
+          ],
+          "default": "debug"
+        },
+        {
+          "key": "machine",
+          "label": "Machine",
+          "from": "*",
+          "value": "labels.agent",
+          "options": [
+            [
+              "",
+              "All machines"
+            ]
+          ],
+          "default": "",
+          "show": "menu"
+        }
+      ],
+      "layout": [
+        {
+          "element": "logs",
+          "source": [
+            "agent",
+            "namespace",
+            "kind"
+          ],
+          "where": {
+            "stream": "events",
+            "agent": "{opt.machine}",
+            "namespace": "{opt.namespace}"
+          },
+          "level": "{opt.level}",
+          "limit": 500,
+          "style": "lines"
+        }
+      ]
+    },
+    {
+      "name": "logs",
+      "label": "Pod logs",
+      "description": "The pods' newest lines, when the module follows them (its Follow pods' logs setting), filtered by namespace, workload, container, level and text; on a card of every machine, all of them",
+      "size": [
+        6,
+        5
+      ],
+      "min": [
+        3,
+        3
+      ],
+      "options": [
+        {
+          "key": "show",
+          "label": "Show",
+          "options": [
+            [
+              "both",
+              "Counts and lines"
+            ],
+            [
+              "lines",
+              "Lines"
+            ],
+            [
+              "counts",
+              "Counts by level"
+            ]
+          ],
+          "default": "both",
+          "hint": "Counts are how many lines of each level came, as bars over the dashboard's time range"
+        },
+        {
+          "key": "lines",
+          "label": "Lines",
+          "options": [
+            [
+              100,
+              "The last 100"
+            ],
+            [
+              500,
+              "The last 500"
+            ],
+            [
+              1000,
+              "The last 1,000"
+            ],
+            [
+              5000,
+              "The last 5,000"
+            ]
+          ],
+          "default": 500,
+          "hint": "How many of the newest lines it keeps to scroll through"
+        }
+      ],
+      "choices": [
+        {
+          "key": "namespace",
+          "label": "Namespace",
+          "from": "*",
+          "value": "labels.namespace",
+          "options": [
+            [
+              "",
+              "All namespaces"
+            ]
+          ],
+          "default": ""
+        },
+        {
+          "key": "workload",
+          "label": "Workload",
+          "from": "*",
+          "value": "labels.workload",
+          "options": [
+            [
+              "",
+              "All workloads"
+            ]
+          ],
+          "default": ""
+        },
+        {
+          "key": "level",
+          "label": "Level",
+          "options": [
+            [
+              "debug",
+              "Everything"
+            ],
+            [
+              "info",
+              "Info and up"
+            ],
+            [
+              "warn",
+              "Warnings and errors"
+            ],
+            [
+              "error",
+              "Errors"
+            ]
+          ],
+          "default": "debug"
+        },
+        {
+          "key": "search",
+          "label": "Search",
+          "type": "text"
+        },
+        {
+          "key": "container",
+          "label": "Container",
+          "from": "*",
+          "value": "labels.container",
+          "options": [
+            [
+              "",
+              "All containers"
+            ]
+          ],
+          "default": "",
+          "show": "menu"
+        },
+        {
+          "key": "machine",
+          "label": "Machine",
+          "from": "*",
+          "value": "labels.agent",
+          "options": [
+            [
+              "",
+              "All machines"
+            ]
+          ],
+          "default": "",
+          "show": "menu"
+        }
+      ],
+      "layout": [
+        {
+          "element": "logs",
+          "source": [
+            "agent",
+            "workload",
+            "container"
+          ],
+          "where": {
+            "stream": "pods",
+            "agent": "{opt.machine}",
+            "namespace": "{opt.namespace}",
+            "workload": "{opt.workload}",
+            "container": "{opt.container}"
+          },
+          "level": "{opt.level}",
+          "search": "{opt.search}",
+          "limit": "{opt.lines}",
+          "style": "{opt.show}"
+        }
+      ]
+    }
+  ]
+}

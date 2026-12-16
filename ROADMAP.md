@@ -68,6 +68,16 @@ Firewall data, analysed.
 - **Traffic on the world map**: a heat map of traffic by point, area or region.
 - **Ports per place**: which ports each point or region uses, and whether its requests pass or are blocked.
 - **Port view**: pick a port or a range of ports, and see only the traffic on them.
+- **Started (2026-12-16)**: `modules/firewall`, its engine built into UniDash (`unidash firewall`). Done: the map
+  (points, areas, countries), ports per place, the port view, top blocked, rule hits, interfaces, recent events, a
+  `*/firewall` card, history of counts by port and interface; rules listed, added, edited, moved, switched off and
+  deleted, each change shown as a diff before, refused if it could block UniDash's own connection unless forced, and
+  rolled back by itself unless confirmed. Backends: Linux with an agent (nftables, iptables, ufw; kernel log and
+  conntrack), OPNsense (REST, its own savepoint roll-back), MikroTik (REST, undone from UniDash), OpenWrt (ubus, uci's
+  own roll-back), pfSense (REST package, read-only: rules numbered by place, no roll-back), and any firewall's syslog
+  (netfilter/ufw/OpenWrt/Ubiquiti, filterlog, FortiGate, Cisco ASA, MikroTik, and patterns of your own; read-only).
+  Left: Windows Firewall and macOS pf (with their agents), OpenWrt over SSH, pfSense's rule editing once its API
+  keeps ids, events into the log store, and checking against real devices.
 
 ### Switch
 
@@ -93,12 +103,19 @@ All network gear and its functions: whatever else the network has, as the module
   to scale from a few nodes to a few thousand: smooth with ~1,000, details by zoom level, fit to view, search, and
   leaf nodes grouped behind their switch ("24 hosts") until opened.
 - **Editing graphs**: adding, removing, linking and moving nodes on a dashboard, with the result saved.
-- **Places of IP addresses**: looking up where an address is, for the firewall's map.
-- **Port filters**: showing traffic for a port or a range.
+- **Places of IP addresses (done, 2026-12-16)**: DB-IP Lite, opt-in in *Server settings → IP places*; `/api/places`.
+- **Port filters (done, 2026-12-16)**: `where: { "port": { "ports": "22, 8000-8100" } }` in layouts; world maps of rows.
 
 ## Later
 
-- **Custom UI elements from modules**: a way for a module to bring layout elements of its own, for what the built-in
-  ones can't show, usable in its layouts like the built-in elements (noted 2026-11-26).
+- **Custom UI elements from modules (done, 2026-12-16)**: a module brings layout elements of its own in module.json's
+  `elements`, used in its layouts like the built-in ones: templates of built-in elements with parameters, and script
+  elements drawn by its `elements.js` (high risk, like `widget.js`) with a fallback for reports. The system module's
+  overview tiles are a template (docs/modules.md, Custom elements).
+- **Kubernetes (first version, 2026-12-16)**: `modules/kubernetes`, its engine built into UniDash (`unidash
+  kubernetes`, standard library only): nodes, namespaces, pods, workloads, services, ingresses, jobs into records,
+  metrics-server's CPU and memory into history, events and pods' logs into the log store; restart, scale, delete pod,
+  cordon, exec and a shell over websocket exec. Low priority. Left: checking against a real cluster (k3s, kind), old
+  auth-provider logins, draining nodes, paging for very large clusters.
 - **Windows and macOS agents**: after the modules, not a priority.
 - **Device modules** (solar inverters, smart plugs, UPSes and the like over MQTT, Modbus and SNMP): when wanted.

@@ -1,0 +1,16 @@
+{
+  "settings": { "backend": "syslog", "listen": "127.0.0.1:55141", "every": "1" },
+  "cases": [
+    { "name": "listens for syslog, read-only", "settings": { "backend": "syslog", "listen": "127.0.0.1:55142", "every": "1" },
+      "expect": { "values": { "backend": "syslog", "editable": false, "passed": 0 }, "fields": ["read_only", "credit", "flows", "ports", "events"] } },
+    { "name": "says what's wrong with a pattern", "settings": { "backend": "syslog", "listen": "127.0.0.1:55143", "every": "1" },
+      "records": { "patterns": [{ "id": "p1", "name": "broken", "regex": "(" }, { "id": "p2", "name": "fine", "regex": "src=(?P<src>\\S+)" }] },
+      "expect": { "match": { "error": "pattern broken" } } },
+    { "name": "can't change a syslog firewall's rules", "settings": { "backend": "syslog", "listen": "127.0.0.1:55144", "every": "1" },
+      "action": "delete", "args": { "id": "1" }, "expect": { "error": "not its rules" } },
+    { "name": "nothing to confirm", "settings": { "backend": "syslog", "listen": "127.0.0.1:55145", "every": "1" },
+      "action": "confirm", "expect": { "output": "^Nothing is waiting to be confirmed" } },
+    { "name": "OPNsense needs a key", "settings": { "backend": "opnsense", "host": "https://192.0.2.1" },
+      "expect": { "error": "API key and secret" } }
+  ]
+}

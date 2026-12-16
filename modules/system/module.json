@@ -1,7 +1,7 @@
 {
   "api": 1,
   "name": "System",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Everything about a machine: CPU and each core, memory and swap, every drive, filesystem and network interface, GPUs, sensors, batteries, and what it is: system, firmware, CPUs, memory modules and displays.",
   "capabilities": [
     "read"
@@ -100,6 +100,35 @@
       "gpus/slot",
       "batteries/name"
     ]
+  },
+  "elements": {
+    "stat-tile": {
+      "description": "A value as a big number over its sparkline, for the overview's tiles.",
+      "params": {
+        "label": null,
+        "value": null,
+        "sub": ""
+      },
+      "layout": [
+        {
+          "element": "col",
+          "items": [
+            {
+              "element": "stat",
+              "label": "{param.label}",
+              "value": "{param.value}",
+              "unit": "%",
+              "digits": 0,
+              "sub": "{param.sub}"
+            },
+            {
+              "element": "sparkline",
+              "value": "{param.value}"
+            }
+          ]
+        }
+      ]
+    }
   },
   "widgets": [
     {
@@ -206,55 +235,22 @@
           },
           "items": [
             {
-              "element": "col",
-              "items": [
-                {
-                  "element": "stat",
-                  "label": "CPU",
-                  "value": "cpu",
-                  "unit": "%",
-                  "digits": 0,
-                  "sub": "load {load.0}"
-                },
-                {
-                  "element": "sparkline",
-                  "value": "cpu"
-                }
-              ]
+              "element": "stat-tile",
+              "label": "CPU",
+              "value": "cpu",
+              "sub": "load {load.0}"
             },
             {
-              "element": "col",
-              "items": [
-                {
-                  "element": "stat",
-                  "label": "Memory",
-                  "value": "mem",
-                  "unit": "%",
-                  "digits": 0,
-                  "sub": "{memUsed|kb}"
-                },
-                {
-                  "element": "sparkline",
-                  "value": "mem"
-                }
-              ]
+              "element": "stat-tile",
+              "label": "Memory",
+              "value": "mem",
+              "sub": "{memUsed|kb}"
             },
             {
-              "element": "col",
-              "items": [
-                {
-                  "element": "stat",
-                  "label": "Disk",
-                  "value": "disk",
-                  "unit": "%",
-                  "digits": 0,
-                  "sub": "{diskUsed|kb}"
-                },
-                {
-                  "element": "sparkline",
-                  "value": "disk"
-                }
-              ]
+              "element": "stat-tile",
+              "label": "Disk",
+              "value": "disk",
+              "sub": "{diskUsed|kb}"
             }
           ]
         },

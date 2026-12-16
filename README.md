@@ -7,10 +7,12 @@ Modules for [UniDash](http://192.168.1.51:3000/tony/UniDash). Each folder in `mo
 ```
 modules/
   docker/      Docker and Podman containers: logs, events, state, stats; start, update, compose, exec and a shell
+  firewall/    a firewall's traffic on the world map, by port and place, and its rules edited with roll-back: Linux, OPNsense, pfSense, MikroTik, OpenWrt, syslog
   files/       log files, through rotation, with multi-line entries
   influxdb/    InfluxDB queries: Flux, InfluxQL and SQL
   jaeger/      Jaeger spans: Thrift over UDP and HTTP, and gRPC
   jsonapi/     any JSON API, with paths to pick values out
+  kubernetes/  a Kubernetes cluster: nodes, pods, workloads, events and logs; restart, scale, cordon, exec and a shell
   load/        load tests: virtual users in stages, checks and thresholds
   logs/        the systemd journal
   loki/        logs pushed with Loki's API (Promtail, Alloy, Fluent Bit, Vector, Docker's Loki driver)
@@ -41,9 +43,11 @@ Modules with a program of their own (`system`, `netmap`, `weather`, `notify`, `l
 |---|---|---|---|
 | `docker` | server and agents | control, shell | a Docker or Podman socket; compose for its compose actions |
 | `files` | server and agents | read | |
+| `firewall` | server and agents | control, network | Linux: root, or rights to run nft, iptables or ufw; else a device's API or its syslog |
 | `influxdb` | server | network | |
 | `jaeger` | server | network | |
 | `jsonapi` | server | network | |
+| `kubernetes` | server and agents | control, shell, network | a kubeconfig, or a pod's service account (see its README) |
 | `load` | server and agents | network | |
 | `logs` | server and agents | read | `journalctl` |
 | `loki` | server | network | |

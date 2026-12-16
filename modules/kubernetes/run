@@ -1,0 +1,10 @@
+#!/bin/sh
+# No argument: reads the cluster every few seconds into the module's records and history, writes its events as log
+# lines, and follows the pods' logs when the logs setting says which ("unidash kubernetes watch"). An argument: one of
+# the module's actions, with its arguments as ARG_* ("unidash kubernetes <action>"). Both are built into unidash, and
+# take the kubeconfig, context and namespaces from $SETTING_*.
+set -eu
+if [ $# -gt 0 ]; then exec "$UNIDASH_BIN" kubernetes "$1"; fi
+[ -z "${SETTING_SINCE:-}" ] || set -- "$@" -since "$SETTING_SINCE"
+[ -z "${SETTING_EVERY:-}" ] || set -- "$@" -every "${SETTING_EVERY}s"
+exec "$UNIDASH_BIN" kubernetes watch "$@"
