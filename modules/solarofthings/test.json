@@ -1,0 +1,18 @@
+{
+  "cases": [
+    { "name": "says what's missing without a device", "settings": { "account": "a@example.com", "password": "pw" },
+      "expect": { "error": "Set the device ID" } },
+    { "name": "says what's missing without a login", "settings": { "device": "123" },
+      "expect": { "error": "account and password" } },
+    { "name": "refuses a site that isn't http", "settings": { "device": "123", "token": "t", "base": "ftp://example.com" },
+      "expect": { "error": "must start with https" } },
+    { "name": "asks for a range", "settings": { "device": "123", "token": "t", "base": "http://127.0.0.1:9" }, "for": "8s",
+      "action": "backfill", "args": { "from": "2026-12-01", "to": "2026-12-05" }, "expect": { "output": "^Loading 2026-12-01 to 2026-12-05 in the background" } },
+    { "name": "asks for everything", "settings": { "device": "123", "token": "t", "base": "http://127.0.0.1:9" }, "for": "8s",
+      "action": "backfill", "args": { "all": "true" }, "expect": { "output": "^Loading all past data" } },
+    { "name": "refuses a bad date", "settings": { "device": "123", "token": "t", "base": "http://127.0.0.1:9" }, "for": "8s",
+      "action": "backfill", "args": { "from": "yesterday" }, "expect": { "error": "start date" } },
+    { "name": "stops", "settings": { "device": "123", "token": "t", "base": "http://127.0.0.1:9" }, "for": "8s",
+      "action": "cancel", "expect": { "output": "^Stopped loading past data" } }
+  ]
+}

@@ -1,0 +1,16 @@
+#!/bin/sh
+# Runs the program built for this machine (see build.sh): it reads the inverter from the Solar of Things cloud and
+# prints a message every few minutes; "run backfill" and "run cancel" start and stop loading past data.
+case $0 in */*) dir=${0%/*} ;; *) dir=. ;; esac
+case $(uname -m) in
+x86_64 | amd64) arch=amd64 ;;
+aarch64 | arm64) arch=arm64 ;;
+armv6l | armv7l | armv8l) arch=arm ;;
+*) arch=none ;;
+esac
+bin=$dir/bin/linux-$arch
+if [ ! -x "$bin" ]; then
+	echo "solarofthings: no program for this machine ($(uname -m)); build it with build.sh (bin/ has $(ls "$dir/bin" 2>/dev/null | tr '\n' ' '))" >&2
+	exit 1
+fi
+exec "$bin" "$@"

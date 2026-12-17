@@ -1,0 +1,338 @@
+{
+  "api": 1,
+  "name": "Solar of Things",
+  "version": "1.0.0",
+  "description": "A solar inverter's power, battery, load and every other field from the Solar of Things cloud (solar.siseli.com), every 5 minutes, with its past data loaded into history on request.",
+  "capabilities": [
+    "network"
+  ],
+  "size": [
+    6,
+    5
+  ],
+  "backfill": true,
+  "settings": [
+    {
+      "key": "account",
+      "label": "Account",
+      "hint": "The email you log in to Solar of Things with; empty when a token is set",
+      "required": false
+    },
+    {
+      "key": "password",
+      "label": "Password",
+      "secret": true,
+      "required": false,
+      "hint": "Its password; empty when a token is set"
+    },
+    {
+      "key": "device",
+      "label": "Device ID",
+      "hint": "The long number in the inverter's address on solar.siseli.com"
+    },
+    {
+      "key": "token",
+      "label": "Token",
+      "secret": true,
+      "required": false,
+      "hint": "Instead of the account and password: an IOT-Token from the site. It expires"
+    },
+    {
+      "key": "every",
+      "label": "Seconds between updates",
+      "required": false,
+      "hint": "Default 300: the inverter uploads every 5 minutes, so less gains nothing"
+    },
+    {
+      "key": "base",
+      "label": "Site address",
+      "required": false,
+      "hint": "Default https://solar.siseli.com/apis"
+    }
+  ],
+  "actions": [
+    {
+      "name": "backfill",
+      "label": "Load past data",
+      "hidden": true
+    },
+    {
+      "name": "cancel",
+      "label": "Stop loading past data",
+      "hidden": true
+    }
+  ],
+  "table": {
+    "pv1Power": "real",
+    "pv1Current": "real",
+    "generationPower": "real",
+    "pvGeneratedEnergyOfDay": "real",
+    "load_power": "real",
+    "bPhaseLoadApparentPower": "real",
+    "bPhaseLoadPercentage": "real",
+    "batteryPower": "real",
+    "positiveTerminalBatteryVoltage": "real",
+    "positiveTerminalBatteryCurrent": "real",
+    "negativeTerminalBatteryCurrent": "real",
+    "bPhaseMainsVoltage": "real",
+    "bPhaseMainsFrequency": "real",
+    "fanSpeed": "real"
+  },
+  "tables": {
+    "extra": {
+      "from": "extra",
+      "columns": {
+        "name": "text",
+        "value": "real",
+        "text": "text"
+      }
+    }
+  },
+  "history": {
+    "key": [
+      "extra/name"
+    ]
+  },
+  "widgets": [
+    {
+      "name": "solarofthings",
+      "label": "Solar",
+      "description": "Solar, load and battery now, today's energy, and a chart of power over the dashboard's time range",
+      "size": [
+        6,
+        5
+      ],
+      "min": [
+        3,
+        3
+      ],
+      "layout": [
+        {
+          "element": "text",
+          "text": "{error}",
+          "tone": "bad",
+          "when": "error"
+        },
+        {
+          "element": "text",
+          "text": "{loadError}",
+          "tone": "warn",
+          "when": "loadError"
+        },
+        {
+          "element": "text",
+          "text": "Loading past data from {loading.from} to {loading.to}: back to {loading.at}, {loading.points} samples so far (updates every few minutes)",
+          "muted": true,
+          "when": {
+            "loading.state": "running"
+          }
+        },
+        {
+          "element": "text",
+          "text": "{loaded}",
+          "tone": "good",
+          "when": "loaded"
+        },
+        {
+          "element": "grid",
+          "n": 4,
+          "items": [
+            {
+              "element": "stat",
+              "label": "Solar",
+              "value": "pv1Power",
+              "unit": "W",
+              "digits": 0
+            },
+            {
+              "element": "stat",
+              "label": "Load",
+              "value": "load_power",
+              "unit": "kW",
+              "digits": 2
+            },
+            {
+              "element": "stat",
+              "label": "Battery",
+              "value": "batteryPower",
+              "unit": "W",
+              "digits": 0,
+              "sub": "{positiveTerminalBatteryVoltage|1} V"
+            },
+            {
+              "element": "stat",
+              "label": "Solar today",
+              "value": "pvGeneratedEnergyOfDay",
+              "digits": 1
+            }
+          ]
+        },
+        {
+          "element": "chart",
+          "series": [
+            {
+              "key": "pv1Power",
+              "label": "Solar"
+            },
+            {
+              "key": "batteryPower",
+              "label": "Battery"
+            },
+            {
+              "key": "load_power",
+              "label": "Load",
+              "unit": "kW",
+              "axis": "right"
+            }
+          ],
+          "unit": "W",
+          "curve": "smooth"
+        }
+      ]
+    },
+    {
+      "name": "fields",
+      "label": "Every field",
+      "description": "Every field the inverter sends, with its unit",
+      "size": [
+        4,
+        6
+      ],
+      "min": [
+        3,
+        3
+      ],
+      "layout": [
+        {
+          "element": "text",
+          "text": "{error}",
+          "tone": "bad",
+          "when": "error"
+        },
+        {
+          "element": "text",
+          "text": "{loadError}",
+          "tone": "warn",
+          "when": "loadError"
+        },
+        {
+          "element": "text",
+          "text": "Loading past data from {loading.from} to {loading.to}: back to {loading.at}, {loading.points} samples so far (updates every few minutes)",
+          "muted": true,
+          "when": {
+            "loading.state": "running"
+          }
+        },
+        {
+          "element": "text",
+          "text": "{loaded}",
+          "tone": "good",
+          "when": "loaded"
+        },
+        {
+          "element": "table",
+          "rows": "fields",
+          "columns": [
+            {
+              "key": "label",
+              "label": "Field"
+            },
+            {
+              "key": "value",
+              "label": "Value"
+            },
+            {
+              "key": "text",
+              "label": "Text"
+            },
+            {
+              "key": "unit",
+              "label": "Unit"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "past",
+      "label": "Load past data",
+      "description": "Loads the inverter's past samples from the cloud into history: a range of days, or everything",
+      "size": [
+        6,
+        2
+      ],
+      "min": [
+        4,
+        2
+      ],
+      "layout": [
+        {
+          "element": "text",
+          "text": "{error}",
+          "tone": "bad",
+          "when": "error"
+        },
+        {
+          "element": "text",
+          "text": "{loadError}",
+          "tone": "warn",
+          "when": "loadError"
+        },
+        {
+          "element": "text",
+          "text": "Loading past data from {loading.from} to {loading.to}: back to {loading.at}, {loading.points} samples so far (updates every few minutes)",
+          "muted": true,
+          "when": {
+            "loading.state": "running"
+          }
+        },
+        {
+          "element": "text",
+          "text": "{loaded}",
+          "tone": "good",
+          "when": "loaded"
+        },
+        {
+          "element": "row",
+          "items": [
+            {
+              "element": "input",
+              "arg": "from",
+              "type": "date",
+              "label": "From"
+            },
+            {
+              "element": "input",
+              "arg": "to",
+              "type": "date",
+              "label": "To (empty: today)"
+            },
+            {
+              "element": "button",
+              "label": "Load past data",
+              "action": "backfill"
+            },
+            {
+              "element": "button",
+              "label": "Load everything",
+              "action": "backfill",
+              "args": {
+                "all": "true"
+              },
+              "confirm": "Load every sample since the inverter started sending? It takes a while, in the background."
+            },
+            {
+              "element": "button",
+              "label": "Stop",
+              "action": "cancel",
+              "tone": "bad",
+              "when": {
+                "loading.state": "running"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

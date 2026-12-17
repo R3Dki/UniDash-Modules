@@ -24,6 +24,7 @@ modules/
   prometheus/  PromQL from Prometheus, VictoriaMetrics, Mimir or Thanos
   pyroscope/   profiles pushed with Pyroscope's API: Pyroscope's SDKs and Grafana Alloy
   scheduler/   rules that press buttons and alert on log queries: once, on a schedule, on a weekly plan or when data changes
+  solarofthings/  a solar inverter from the Solar of Things cloud: power, battery, load and every field, with its past data loaded on request
   sql/         read-only queries on PostgreSQL, MySQL, MariaDB or SQLite
   syslog/      syslog from routers, NAS boxes, firewalls (RFC 5424 and BSD, UDP and TCP)
   system/      everything about a machine: CPUs and cores, memory, drives, network, GPUs, sensors, what it is
@@ -37,7 +38,8 @@ picks; lists people edit (rules, checks, queries, channels, scenarios) are recor
 `test.json` that `unidash module test` runs. See *Layouts*, *Records* and *Forms* in UniDash's docs/modules.md.
 Modules with a program of their own (`system`, `netmap`, `weather`, `notify`, `logs`, `prometheus`, `influxdb`,
 `jsonapi`) keep its Go source in `collector/`, standard library only, and ship it built for amd64, arm64 and armv7
-(`build.sh`).
+(`build.sh`). `solarofthings`' program is in Rust (`collector/`, `cargo`); its `build.sh` builds amd64, and arm64 and
+armv7 where cross-compiling tools are installed.
 
 | Module | Runs on | Can | Needs |
 |---|---|---|---|
@@ -59,6 +61,7 @@ Modules with a program of their own (`system`, `netmap`, `weather`, `notify`, `l
 | `prometheus` | server | network | |
 | `pyroscope` | server | network | |
 | `scheduler` | server | control | |
+| `solarofthings` | server and agents | network | a Solar of Things account and the inverter's device ID |
 | `sql` | server | network | |
 | `syslog` | server | network | |
 | `system` | server and agents | read | |
